@@ -46,7 +46,7 @@ if [[ -d "../patches/alpine/reh/" ]]; then
 fi
 
 for i in {1..5}; do # try 5 times
-  npm ci && break
+  npm install && break
   if [[ $i == 5 ]]; then
     echo "Npm install failed too many times" >&2
     exit 1

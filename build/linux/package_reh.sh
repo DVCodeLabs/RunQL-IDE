@@ -129,7 +129,7 @@ EOF
 fi
 
 for i in {1..5}; do # try 5 times
-  npm ci --prefix build && break
+  npm install --prefix build && break
   if [[ $i == 5 ]]; then
     echo "Npm install failed too many times" >&2
     exit 1
@@ -161,7 +161,7 @@ npm_config_node_gyp="$(node -p "require('path').resolve(require('path').dirname(
 cp ../npmrc .npmrc
 
 for i in {1..5}; do # try 5 times
-  npm ci && break
+  npm install && break
   if [[ $i == 5 ]]; then
     echo "Npm install failed too many times" >&2
     exit 1
