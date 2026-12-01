@@ -210,7 +210,7 @@ else
   fi
 fi
 
-npm_config_node_gyp="$(npm root -g)/npm/node_modules/node-gyp/bin/node-gyp.js" node build/npm/preinstall.ts
+npm_config_node_gyp="$(node -p "require('path').resolve(require('path').dirname(process.execPath), process.platform === 'win32' ? '' : '../lib', 'node_modules/npm/node_modules/node-gyp/bin/node-gyp.js')")" node build/npm/preinstall.ts
 
 [[ -f .npmrc ]] && mv .npmrc .npmrc.bak
 cp ../npmrc .npmrc
