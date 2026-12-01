@@ -118,6 +118,8 @@ if [[ -z "${VSCODE_SKIP_SETUPENV}" ]]; then
   fi
 fi
 
+jq 'del(.scripts.preinstall) | del(.packageManager)' package.json > package.json.tmp && mv package.json.tmp package.json
+
 for i in {1..5}; do # try 5 times
   npm install && break
   if [[ $i == 5 ]]; then

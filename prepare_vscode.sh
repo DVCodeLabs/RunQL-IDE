@@ -215,6 +215,10 @@ npm_config_node_gyp="$(node -p "require('path').resolve(require('path').dirname(
 [[ -f .npmrc ]] && mv .npmrc .npmrc.bak
 cp ../npmrc .npmrc
 
+# Strip pnpm enforcement: preinstall already ran manually above, and
+# packageManager would trigger corepack to block npm
+jq 'del(.scripts.preinstall) | del(.packageManager)' package.json > package.json.tmp && mv package.json.tmp package.json
+
 for i in {1..5}; do # try 5 times
   if [[ "${CI_BUILD}" != "no" && "${OS_NAME}" == "osx" ]]; then
     CXX=clang++ npm install && break

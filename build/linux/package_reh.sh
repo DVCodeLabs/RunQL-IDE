@@ -160,6 +160,8 @@ npm_config_node_gyp="$(node -p "require('path').resolve(require('path').dirname(
 [[ -f .npmrc ]] && mv .npmrc .npmrc.bak
 cp ../npmrc .npmrc
 
+jq 'del(.scripts.preinstall) | del(.packageManager)' package.json > package.json.tmp && mv package.json.tmp package.json
+
 for i in {1..5}; do # try 5 times
   npm install && break
   if [[ $i == 5 ]]; then
