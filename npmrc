@@ -1,3 +1,4 @@
 build_from_source="true"
 legacy-peer-deps="true"
+frozen-lockfile=false
 timeout=180000
