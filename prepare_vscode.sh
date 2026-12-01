@@ -210,7 +210,7 @@ else
   fi
 fi
 
-npm_config_node_gyp="$(which node-gyp 2>/dev/null || echo node-gyp)" node build/npm/preinstall.ts
+npm_config_node_gyp="$(npm root -g)/npm/node_modules/node-gyp/bin/node-gyp.js" node build/npm/preinstall.ts
 
 mv .npmrc .npmrc.bak
 cp ../npmrc .npmrc
