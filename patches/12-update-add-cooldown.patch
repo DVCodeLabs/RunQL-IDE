@@ -23,9 +23,9 @@ index 92ff1f1d..5c530ea6 100644
 +++ b/src/vs/platform/update/electron-main/abstractUpdateService.ts
 @@ -698,6 +698,30 @@ export abstract class AbstractUpdateService extends Disposable implements IUpdat
  
- 				const lastest = semver.compareBuild(currentVersion, fetchedVersion) >= 0;
+ 				const latest = semver.compareBuild(currentVersion, fetchedVersion) >= 0;
  
-+				if (!lastest) {
++				if (!latest && !explicit) {
 +					const configuredMinReleaseAge = this.configurationService.getValue<number>('update.minReleaseAge');
 +					const minReleaseAge = Math.min(Math.max(configuredMinReleaseAge ?? 0, 0), 5);
 +
@@ -41,6 +41,7 @@ index 92ff1f1d..5c530ea6 100644
 +							this.logService.info(`update#isLatestVersion() - releaseAge: ${age}, minReleaseAge: ${minReleaseAge}`);
 +
 +							if (age < minReleaseAge) {
++								this.logService.info(`update#isLatestVersion() - update held back by cooldown (${age}m < ${minReleaseAge}m)`);
 +								return Promise.resolve(undefined);
 +							}
 +						} else {
@@ -49,7 +50,7 @@ index 92ff1f1d..5c530ea6 100644
 +					}
 +				}
 +
- 				return Promise.resolve({ lastest, update });
+ 				return Promise.resolve({ latest, update });
  			})
  	}
 diff --git a/src/vs/workbench/contrib/extensions/browser/extensions.contribution.ts b/src/vs/workbench/contrib/extensions/browser/extensions.contribution.ts

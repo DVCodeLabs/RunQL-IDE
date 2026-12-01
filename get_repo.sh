@@ -33,6 +33,14 @@ encode_runql_client_version() {
 #   field 3 = encoded RunQL extension version  (compared by MSI)
 #   field 4 = VS Code build number             (ignored by MSI)
 # e.g. 1.121.03429010402 -> 1.121.10402.3429
+#
+# Migration note: prior releases used field 3 = build number (~3429) and
+# field 4 = ext version. The swap is safe because the encoded ext version
+# (printf "%02d%02d%02d", min 000100 = 100) always exceeds any VS Code build
+# number seen so far (~3400-4000), so MSI treats the first new-layout release
+# as an upgrade. If a future encoding produces a value smaller than the last
+# old-layout build number, MSI will refuse the upgrade and users must
+# uninstall first.
 compute_installer_version() {
   local release_version="${1%-insider}"
 
@@ -44,9 +52,18 @@ compute_installer_version() {
       echo "       The extension version encoding (printf \"%02d%02d%02d\") no longer fits." >&2
       exit 1
     fi
+    if (( build_field > 65535 )); then
+      echo "Error: VS Code build number ${build_field} exceeds MSI field limit of 65535." >&2
+      exit 1
+    fi
     printf "%d.%d.%d.%d" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${ext_field}" "${build_field}"
   elif [[ "${release_version}" =~ ^([0-9]+)\.([0-9]+)\.[0-9]([0-9]{4})$ ]]; then
-    printf "%d.%d.%d.0" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "$((10#${BASH_REMATCH[3]}))"
+    local short_field=$((10#${BASH_REMATCH[3]}))
+    if (( short_field > 65535 )); then
+      echo "Error: version field ${short_field} exceeds MSI field limit of 65535." >&2
+      exit 1
+    fi
+    printf "%d.%d.%d.0" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${short_field}"
   elif [[ "${release_version}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
     printf "%d.%d.%d.0" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "$((10#${BASH_REMATCH[3]}))"
   else

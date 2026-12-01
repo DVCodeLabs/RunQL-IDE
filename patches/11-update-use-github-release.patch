@@ -117,7 +117,7 @@ index dcf641db..e4a77f62 100644
  
 +		return this._isLatestVersion(url, false)
 +			.then((result) => {
-+				return Promise.resolve(result ? result.lastest : result);
++				return Promise.resolve(result ? result.latest : result);
 +			})
 +			.then(undefined, (error) => {
 +				this.logService.error('update#isLatestVersion(): failed to check for updates');
@@ -127,7 +127,7 @@ index dcf641db..e4a77f62 100644
 +			});
 +	}
 +
-+	_isLatestVersion(url: string, explicit: boolean): Promise<{lastest: boolean, update: IUpdate} | undefined> {
++	_isLatestVersion(url: string, explicit: boolean): Promise<{latest: boolean, update: IUpdate} | undefined> {
  		const headers = getUpdateRequestHeaders(this.productService.version);
 -		this.logService.trace('update#isLatestVersion() - checking update server', { url, headers });
  
@@ -158,9 +158,9 @@ index dcf641db..e4a77f62 100644
 +
 +				this.logService.info(`update#isLatestVersion() - found: ${fetchedVersion}, current: ${currentVersion}`);
 +
-+				const lastest = semver.compareBuild(currentVersion, fetchedVersion) >= 0;
++				const latest = semver.compareBuild(currentVersion, fetchedVersion) >= 0;
 +
-+				return Promise.resolve({ lastest, update });
++				return Promise.resolve({ latest, update });
 +			})
  	}
  
@@ -210,14 +210,15 @@ index 611a252e..88901d42 100644
  			return;
  		}
  
--		// When connection is metered and this is not an explicit check, avoid electron call as to not to trigger auto-download.
--		if (!explicit && this.meteredConnectionService.isConnectionMetered) {
--			this.logService.info('update#doCheckForUpdates - checking for update without auto-download because connection is metered');
--			this.checkForUpdateNoDownload(url);
--			return;
--		}
 +		this.logService.info('update#doCheckForUpdates', { url, explicit, background });
- 
++
++		// When connection is metered and this is not an explicit check, avoid auto-download.
++		if (!explicit && this.meteredConnectionService.isConnectionMetered) {
++			this.logService.info('update#doCheckForUpdates - checking for update without auto-download because connection is metered');
++			this.checkForUpdateNoDownload(url);
++			return;
++		}
+
 -		this.logService.trace('update#doCheckForUpdates - using Electron autoUpdater', { url, explicit, background });
 -		this.host.checkForUpdates();
 +		this._isLatestVersion(url, explicit)
@@ -228,7 +229,7 @@ index 611a252e..88901d42 100644
 +					return Promise.resolve(null);
 +				}
 +
-+				if(result.lastest) {
++				if(result.latest) {
 +					this.setState(State.Idle(UpdateType.Setup, undefined, explicit || undefined));
 +				}
 +				else {
@@ -281,7 +282,7 @@ index dbb08664..53904dab 100644
  import { IApplicationStorageMainService } from '../../storage/electron-main/storageMainService.js';
  import { ITelemetryService } from '../../telemetry/common/telemetry.js';
 -import { AvailableForDownload, IUpdate, State, StateType, UpdateType } from '../common/update.js';
-+import { AvailableForDownload, State, UpdateType } from '../common/update.js';
++import { AvailableForDownload, State, StateType, UpdateType } from '../common/update.js';
  import { AbstractUpdateService, createUpdateURL, IUpdateURLOptions } from './abstractUpdateService.js';
  
  export class LinuxUpdateService extends AbstractUpdateService {
@@ -317,14 +318,18 @@ index dbb08664..53904dab 100644
 +
 +		this._isLatestVersion(url, explicit)
 +			.then((result) => {
++				if (this.state.type !== StateType.CheckingForUpdates) {
++					return Promise.resolve(null);
++				}
++
 +				if(!result) {
 +					this.setState(State.Idle(UpdateType.Archive));
 +
 +					return Promise.resolve(null);
  				}
- 
+
 -				if (!update || !update.url || !update.version || !update.productVersion) {
-+				if(result.lastest) {
++				if(result.latest) {
  					this.setState(State.Idle(UpdateType.Archive, undefined, explicit || undefined));
 -				} else {
 -					this.setState(State.AvailableForDownload(update));
@@ -336,11 +341,15 @@ index dbb08664..53904dab 100644
 +				else {
 +					this.setState(State.AvailableForDownload(result.update));
  				}
- 
+
 -				this.logService.error(err);
 +				return Promise.resolve(null);
 +			})
 +			.then(undefined, (error) => {
++				if (this.state.type !== StateType.CheckingForUpdates) {
++					return;
++				}
++
 +				this.logService.error(error);
 +
  				// only show message when explicitly checking for updates
@@ -457,9 +466,9 @@ index 8851e0df..ae6beac0 100644
  					return Promise.resolve(null);
  				}
  
-+				const { lastest, update } = result;
++				const { latest, update } = result;
 +
-+				if(lastest) {
++				if(latest) {
 +					this.setState(State.Idle(updateType, undefined, explicit || undefined));
 +					return Promise.resolve(null);
 +				}
