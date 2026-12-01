@@ -157,7 +157,7 @@ fi
 
 npm_config_node_gyp="$(npm root -g)/npm/node_modules/node-gyp/bin/node-gyp.js" node build/npm/preinstall.ts
 
-mv .npmrc .npmrc.bak
+[[ -f .npmrc ]] && mv .npmrc .npmrc.bak
 cp ../npmrc .npmrc
 
 for i in {1..5}; do # try 5 times
@@ -189,7 +189,7 @@ done
 #   VERIFY_CXX11=1
 # fi
 
-mv .npmrc.bak .npmrc
+if [[ -f .npmrc.bak ]]; then mv .npmrc.bak .npmrc; else rm -f .npmrc; fi
 
 node build/azure-pipelines/distro/mixin-npm.ts
 

@@ -212,7 +212,7 @@ fi
 
 npm_config_node_gyp="$(npm root -g)/npm/node_modules/node-gyp/bin/node-gyp.js" node build/npm/preinstall.ts
 
-mv .npmrc .npmrc.bak
+[[ -f .npmrc ]] && mv .npmrc .npmrc.bak
 cp ../npmrc .npmrc
 
 for i in {1..5}; do # try 5 times
@@ -231,7 +231,7 @@ for i in {1..5}; do # try 5 times
   sleep $(( 15 * (i + 1)))
 done
 
-mv .npmrc.bak .npmrc
+if [[ -f .npmrc.bak ]]; then mv .npmrc.bak .npmrc; else rm -f .npmrc; fi
 # }}}
 
 # package.json
