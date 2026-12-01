@@ -1,14 +1,20 @@
 diff --git a/src/vs/platform/update/common/update.ts b/src/vs/platform/update/common/update.ts
-index 92ae7b96..c3fe6214 100644
+index fce1e205..9b635ee3 100644
 --- a/src/vs/platform/update/common/update.ts
 +++ b/src/vs/platform/update/common/update.ts
-@@ -55,3 +55,4 @@ export const enum UpdateType {
+@@ -57,7 +57,8 @@ export const enum StateType {
+ export const enum UpdateType {
+ 	Setup,
  	Archive,
 -	Snap
 +	Snap,
 +	WindowsInstaller,
  }
-@@ -123 +124,38 @@ export interface IUpdateService {
+ 
+ export const enum DisablementReason {
+@@ -166,3 +167,40 @@ export interface IUpdateService {
+ 	setInternalOrg(internalOrg: string | undefined): Promise<void>;
+ 	setEarlyStagingDefault(enabled: boolean): Promise<void>;
  }
 +
 +export type Architecture =
@@ -47,23 +53,28 @@ index 92ae7b96..c3fe6214 100644
 +	| "msi"
 +	| "system"
 +	| "user";
-\ No newline at end of file
 diff --git a/src/vs/platform/update/electron-main/abstractUpdateService.ts b/src/vs/platform/update/electron-main/abstractUpdateService.ts
-index 8cf5dceb..d776f408 100644
+index dcf641db..e4a77f62 100644
 --- a/src/vs/platform/update/electron-main/abstractUpdateService.ts
 +++ b/src/vs/platform/update/electron-main/abstractUpdateService.ts
-@@ -17,3 +17,3 @@ import { ILogService } from '../../log/common/log.js';
+@@ -17,11 +17,12 @@ import { IEnvironmentMainService } from '../../environment/electron-main/environ
+ import { ILifecycleMainService, LifecycleMainPhase } from '../../lifecycle/electron-main/lifecycleMainService.js';
+ import { ILogService } from '../../log/common/log.js';
  import { IProductService } from '../../product/common/productService.js';
 -import { IRequestService } from '../../request/common/request.js';
 +import { asJson, IRequestService, NO_FETCH_TELEMETRY } from '../../request/common/request.js';
  import { StorageScope, StorageTarget } from '../../storage/common/storage.js';
-@@ -21,3 +21,4 @@ import { IApplicationStorageMainService } from '../../storage/electron-main/stor
+ import { IApplicationStorageMainService } from '../../storage/electron-main/storageMainService.js';
  import { ITelemetryService } from '../../telemetry/common/telemetry.js';
--import { AvailableForDownload, DisablementReason, IUpdateService, State, StateType, UpdateType } from '../common/update.js';
-+import { Architecture, AvailableForDownload, DisablementReason, IUpdate, IUpdateService, Platform, State, StateType, Target, UpdateType } from '../common/update.js';
+-import { AvailableForDownload, DisablementReason, IQuitAndInstallOptions, IUpdate, IUpdateService, State, StateType, UpdateType } from '../common/update.js';
++import { Architecture, AvailableForDownload, DisablementReason, IQuitAndInstallOptions, IUpdate, IUpdateService, Platform, State, StateType, Target, UpdateType } from '../common/update.js';
 +import * as semver from 'semver';
  
-@@ -30,12 +31,8 @@ export interface IUpdateURLOptions {
+ const LAST_KNOWN_VERSION_STORAGE_KEY = 'abstractUpdateService/lastKnownVersion';
+ 
+@@ -30,16 +31,12 @@ export interface IUpdateURLOptions {
+ 	readonly internalOrg?: string;
+ }
  
 -export function createUpdateURL(baseUpdateUrl: string, platform: string, quality: string, commit: string, options?: IUpdateURLOptions): string {
 -	const url = new URL(`${baseUpdateUrl}/api/update/${platform}/${quality}/${commit}`);
@@ -81,12 +92,28 @@ index 8cf5dceb..d776f408 100644
 -
 -	return url.toString();
  }
-@@ -419,3 +416,3 @@ export abstract class AbstractUpdateService implements IUpdateService {
+ 
+ /**
+@@ -651,14 +648,14 @@ export abstract class AbstractUpdateService extends Disposable implements IUpdat
+ 		return this.doIsLatestVersion(commit, token);
+ 	}
+ 
+-	protected async doIsLatestVersion(commit?: string, token: CancellationToken = CancellationToken.None): Promise<boolean | undefined> {
++	protected async doIsLatestVersion(commit?: string, _token: CancellationToken = CancellationToken.None): Promise<boolean | undefined> {
+ 		if (!this.quality) {
+ 			return undefined;
+ 		}
+ 
+ 		const mode = this.configurationService.getValue<'none' | 'manual' | 'start' | 'default'>('update.mode');
  
 -		if (mode === 'none') {
 +		if (mode === 'none' || mode === 'manual') {
  			return undefined;
-@@ -429,18 +426,37 @@ export abstract class AbstractUpdateService implements IUpdateService {
+ 		}
+ 
+@@ -668,21 +665,41 @@ export abstract class AbstractUpdateService extends Disposable implements IUpdat
+ 			return undefined;
+ 		}
  
 +		return this._isLatestVersion(url, false)
 +			.then((result) => {
@@ -108,8 +135,7 @@ index 8cf5dceb..d776f408 100644
 -			const context = await this.requestService.request({ url, headers, callSite: 'updateService.isLatestVersion' }, token);
 -			const statusCode = context.res.statusCode;
 -			this.logService.trace('update#isLatestVersion() - response', { statusCode });
--			// The update server replies with 204 (No Content) when no
--			// update is available - that's all we want to know.
+-			// The update server replies with 204 (No Content) when no update is available.
 -			return statusCode === 204;
 +		this.logService.info('update#isLatestVersion() - checking update server', { url, headers });
  
@@ -137,24 +163,38 @@ index 8cf5dceb..d776f408 100644
 +				return Promise.resolve({ lastest, update });
 +			})
  	}
+ 
+ 	async _applySpecificUpdate(packagePath: string): Promise<void> {
 diff --git a/src/vs/platform/update/electron-main/updateService.darwin.ts b/src/vs/platform/update/electron-main/updateService.darwin.ts
-index e92c54e2..c4354cd1 100644
+index 611a252e..88901d42 100644
 --- a/src/vs/platform/update/electron-main/updateService.darwin.ts
 +++ b/src/vs/platform/update/electron-main/updateService.darwin.ts
-@@ -16,3 +16,3 @@ import { ILogService } from '../../log/common/log.js';
+@@ -13,7 +13,7 @@ import { IEnvironmentMainService } from '../../environment/electron-main/environ
+ import { ILifecycleMainService, IRelaunchHandler, IRelaunchOptions } from '../../lifecycle/electron-main/lifecycleMainService.js';
+ import { ILogService } from '../../log/common/log.js';
  import { IProductService } from '../../product/common/productService.js';
 -import { asJson, IRequestService } from '../../request/common/request.js';
 +import { asJson, IRequestService, NO_FETCH_TELEMETRY } from '../../request/common/request.js';
  import { IApplicationStorageMainService } from '../../storage/electron-main/storageMainService.js';
-@@ -93,15 +93,4 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
+ import { ITelemetryService } from '../../telemetry/common/telemetry.js';
+ import { AvailableForDownload, ENABLE_EARLY_STAGING_SETTING, IQuitAndInstallOptions, IUpdate, State, StateType, UpdateType } from '../common/update.js';
+@@ -132,25 +132,8 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
+ 		this.setState(State.Idle(UpdateType.Archive, message));
+ 	}
  
 -	protected buildUpdateFeedUrl(quality: string, commit: string, options?: IUpdateURLOptions): string | undefined {
 -		const assetID = this.productService.darwinUniversalAssetId ?? (process.arch === 'x64' ? 'darwin' : 'darwin-arm64');
 -		const url = createUpdateURL(this.productService.updateUrl!, assetID, quality, commit, options);
 -		const headers = getUpdateRequestHeaders(this.productService.version);
+-		const earlyStaging = this.isEarlyStagingEnabled();
 -		try {
--			this.logService.trace('update#buildUpdateFeedUrl - setting feed URL for Electron autoUpdater', { url, assetID, quality, commit, headers });
--			electron.autoUpdater.setFeedURL({ url, headers });
+-			this.host.registerEarlyStaging(earlyStaging);
+-		} catch (e) {
+-			this.logService.error('Failed to update SquirrelMacEnableEarlyStaging default', e);
+-		}
+-		try {
+-			this.logService.trace('update#buildUpdateFeedUrl - setting feed URL for Electron autoUpdater', { url, assetID, quality, commit, headers, earlyStaging });
+-			this.host.setFeedURL(url, headers);
 -		} catch (e) {
 -			// application is very likely not signed
 -			this.logService.error('Failed to set update feed URL', e);
@@ -164,12 +204,22 @@ index e92c54e2..c4354cd1 100644
 +	protected buildUpdateFeedUrl(quality: string, _commit: string, _options?: IUpdateURLOptions): string | undefined {
 +		return createUpdateURL(this.productService, quality, process.platform, process.arch);
  	}
-@@ -131,4 +120,32 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
+ 
+ 	protected doCheckForUpdates(explicit: boolean, pendingCommit?: string): void {
+@@ -169,15 +152,36 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
+ 			return;
+ 		}
+ 
+-		// When connection is metered and this is not an explicit check, avoid electron call as to not to trigger auto-download.
+-		if (!explicit && this.meteredConnectionService.isConnectionMetered) {
+-			this.logService.info('update#doCheckForUpdates - checking for update without auto-download because connection is metered');
+-			this.checkForUpdateNoDownload(url);
+-			return;
+-		}
++		this.logService.info('update#doCheckForUpdates', { url, explicit, background });
  
 -		this.logService.trace('update#doCheckForUpdates - using Electron autoUpdater', { url, explicit, background });
--		electron.autoUpdater.checkForUpdates();
-+		this.logService.info('update#doCheckForUpdates', { url, explicit, background });
-+
+-		this.host.checkForUpdates();
 +		this._isLatestVersion(url, explicit)
 +			.then((result) => {
 +				if(!result) {
@@ -184,8 +234,8 @@ index e92c54e2..c4354cd1 100644
 +				else {
 +					this.logService.info('update#doCheckForUpdates - using Electron autoUpdater');
 +
-+					electron.autoUpdater.setFeedURL({ url });
-+					electron.autoUpdater.checkForUpdates();
++					this.host.setFeedURL(url, {});
++					this.host.checkForUpdates();
 +				}
 +
 +				return Promise.resolve(null);
@@ -199,48 +249,70 @@ index e92c54e2..c4354cd1 100644
 +				this.setState(State.Idle(UpdateType.Archive, message));
 +			});
  	}
-@@ -145,3 +162,3 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
+ 
+ 	/**
+@@ -190,7 +194,7 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
+ 		this.logService.trace('update#checkForUpdateNoDownload - checking update server', { url, headers });
+ 
  		try {
 -			const context = await this.requestService.request({ url, headers, callSite: 'updateService.darwin.checkForUpdates' }, CancellationToken.None);
 +			const context = await this.requestService.request({ url, headers, callSite: NO_FETCH_TELEMETRY }, CancellationToken.None);
  			const statusCode = context.res.statusCode;
+ 			this.logService.trace('update#checkForUpdateNoDownload - response', { statusCode });
+ 
 diff --git a/src/vs/platform/update/electron-main/updateService.linux.ts b/src/vs/platform/update/electron-main/updateService.linux.ts
-index 2be53f61..53904dab 100644
+index dbb08664..53904dab 100644
 --- a/src/vs/platform/update/electron-main/updateService.linux.ts
 +++ b/src/vs/platform/update/electron-main/updateService.linux.ts
-@@ -5,3 +5,2 @@
+@@ -3,7 +3,6 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
  
 -import { CancellationToken } from '../../../base/common/cancellation.js';
  import { IConfigurationService } from '../../configuration/common/configuration.js';
-@@ -13,6 +12,6 @@ import { INativeHostMainService } from '../../native/electron-main/nativeHostMai
+ import { IEnvironmentMainService } from '../../environment/electron-main/environmentMainService.js';
+ import { ILifecycleMainService } from '../../lifecycle/electron-main/lifecycleMainService.js';
+@@ -11,10 +10,10 @@ import { ILogService } from '../../log/common/log.js';
+ import { IMeteredConnectionService } from '../../meteredConnection/common/meteredConnection.js';
+ import { INativeHostMainService } from '../../native/electron-main/nativeHostMainService.js';
  import { IProductService } from '../../product/common/productService.js';
 -import { asJson, IRequestService } from '../../request/common/request.js';
 +import { IRequestService } from '../../request/common/request.js';
  import { IApplicationStorageMainService } from '../../storage/electron-main/storageMainService.js';
  import { ITelemetryService } from '../../telemetry/common/telemetry.js';
--import { AvailableForDownload, IUpdate, State, UpdateType } from '../common/update.js';
+-import { AvailableForDownload, IUpdate, State, StateType, UpdateType } from '../common/update.js';
 +import { AvailableForDownload, State, UpdateType } from '../common/update.js';
  import { AbstractUpdateService, createUpdateURL, IUpdateURLOptions } from './abstractUpdateService.js';
-@@ -36,4 +35,4 @@ export class LinuxUpdateService extends AbstractUpdateService {
+ 
+ export class LinuxUpdateService extends AbstractUpdateService {
+@@ -34,8 +33,8 @@ export class LinuxUpdateService extends AbstractUpdateService {
+ 		super(lifecycleMainService, configurationService, environmentMainService, requestService, logService, productService, telemetryService, applicationStorageMainService, meteredConnectionService, false);
+ 	}
  
 -	protected buildUpdateFeedUrl(quality: string, commit: string, options?: IUpdateURLOptions): string {
 -		return createUpdateURL(this.productService.updateUrl!, `linux-${process.arch}`, quality, commit, options);
 +	protected buildUpdateFeedUrl(quality: string, _commit: string, _options?: IUpdateURLOptions): string {
 +		return createUpdateURL(this.productService, quality, process.platform, process.arch);
  	}
-@@ -45,2 +44,4 @@ export class LinuxUpdateService extends AbstractUpdateService {
+ 
+ 	protected doCheckForUpdates(explicit: boolean, _pendingCommit?: string): void {
+@@ -43,33 +42,37 @@ export class LinuxUpdateService extends AbstractUpdateService {
+ 			return;
+ 		}
  
 +		this.setState(State.CheckingForUpdates(explicit));
 +
  		const internalOrg = this.getInternalOrg();
-@@ -48,17 +49,28 @@ export class LinuxUpdateService extends AbstractUpdateService {
+ 		const background = !explicit && !internalOrg;
  		const url = this.buildUpdateFeedUrl(this.quality, this.productService.commit!, { background, internalOrg });
 -		this.setState(State.CheckingForUpdates(explicit));
  
 -		this.requestService.request({ url, callSite: 'updateService.linux.checkForUpdates' }, CancellationToken.None)
 -			.then<IUpdate | null>(asJson)
 -			.then(update => {
--				if (!update || !update.url || !update.version || !update.productVersion) {
+-				// If updates were disabled mid-check, ignore the result so we don't leave the Disabled state.
+-				if (this.state.type !== StateType.CheckingForUpdates) {
+-					return;
 +		this.logService.info('update#doCheckForUpdates', { url, explicit, background });
 +
 +		this._isLatestVersion(url, explicit)
@@ -249,21 +321,25 @@ index 2be53f61..53904dab 100644
 +					this.setState(State.Idle(UpdateType.Archive));
 +
 +					return Promise.resolve(null);
-+				}
-+
+ 				}
+ 
+-				if (!update || !update.url || !update.version || !update.productVersion) {
 +				if(result.lastest) {
  					this.setState(State.Idle(UpdateType.Archive, undefined, explicit || undefined));
 -				} else {
 -					this.setState(State.AvailableForDownload(update));
  				}
+-			})
+-			.then(undefined, err => {
+-				if (this.state.type !== StateType.CheckingForUpdates) {
+-					return;
 +				else {
 +					this.setState(State.AvailableForDownload(result.update));
-+				}
-+
-+				return Promise.resolve(null);
- 			})
--			.then(undefined, err => {
+ 				}
+ 
 -				this.logService.error(err);
++				return Promise.resolve(null);
++			})
 +			.then(undefined, (error) => {
 +				this.logService.error(error);
 +
@@ -272,15 +348,23 @@ index 2be53f61..53904dab 100644
 +				const message: string | undefined = explicit ? (error.message || error) : undefined;
 +
  				this.setState(State.Idle(UpdateType.Archive, message));
+ 			});
+ 	}
 diff --git a/src/vs/platform/update/electron-main/updateService.win32.ts b/src/vs/platform/update/electron-main/updateService.win32.ts
-index bbbc3bde..372de75a 100644
+index 8851e0df..ae6beac0 100644
 --- a/src/vs/platform/update/electron-main/updateService.win32.ts
 +++ b/src/vs/platform/update/electron-main/updateService.win32.ts
-@@ -14,3 +14,2 @@ import { CancellationToken, CancellationTokenSource } from '../../../base/common
+@@ -13,7 +13,6 @@ import { VSBuffer } from '../../../base/common/buffer.js';
+ import { CancellationTokenSource } from '../../../base/common/cancellation.js';
  import { memoize } from '../../../base/common/decorators.js';
+ import { isCancellationError } from '../../../base/common/errors.js';
 -import { hash } from '../../../base/common/hash.js';
  import * as path from '../../../base/common/path.js';
-@@ -31,7 +30,7 @@ import { INativeHostMainService } from '../../native/electron-main/nativeHostMai
+ import { basename } from '../../../base/common/path.js';
+ import { transform } from '../../../base/common/stream.js';
+@@ -30,11 +29,11 @@ import { ILogService } from '../../log/common/log.js';
+ import { IMeteredConnectionService } from '../../meteredConnection/common/meteredConnection.js';
+ import { INativeHostMainService } from '../../native/electron-main/nativeHostMainService.js';
  import { IProductService } from '../../product/common/productService.js';
 -import { asJson, IRequestService } from '../../request/common/request.js';
 +import { IRequestService, NO_FETCH_TELEMETRY } from '../../request/common/request.js';
@@ -290,46 +374,42 @@ index bbbc3bde..372de75a 100644
 -import { AbstractUpdateService, createUpdateURL, getUpdateRequestHeaders, IUpdateURLOptions, UpdateErrorClassification } from './abstractUpdateService.js';
 +import { AvailableForDownload, DisablementReason, IUpdate, State, StateType, Target, UpdateType } from '../common/update.js';
 +import { AbstractUpdateService, createUpdateURL, IUpdateURLOptions } from './abstractUpdateService.js';
+ import { getRelaunchArguments } from './updateRelaunchArguments.js';
+ import { getWin32UpdateType } from './win32UpdateType.js';
  
-@@ -49,5 +48,9 @@ function getUpdateType(): UpdateType {
- 	if (typeof _updateType === 'undefined') {
--		_updateType = existsSync(path.join(path.dirname(process.execPath), 'unins000.exe'))
--			? UpdateType.Setup
--			: UpdateType.Archive;
-+		if (existsSync(path.join(path.dirname(process.execPath), 'unins000.exe'))) {
-+			_updateType = UpdateType.Setup;
-+		} else if (path.basename(path.normalize(path.join(process.execPath, '..', '..'))) === 'Program Files') {
-+			_updateType = UpdateType.WindowsInstaller;
-+		} else {
-+			_updateType = UpdateType.Archive;
-+		}
- 	}
-@@ -144,5 +147,6 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
+@@ -159,7 +158,7 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
  			try {
-+				const updateType = getUpdateType();
  				const updatingVersion = (await readFile(updatingVersionPath, 'utf8')).trim();
  				this.logService.info(`update#doCheckForUpdates - application was updating to version ${updatingVersion}`);
 -				const updatePackagePath = await this.getUpdatePackagePath(updatingVersion);
-+				const updatePackagePath = await this.getUpdatePackagePath(updatingVersion, updateType);
++				const updatePackagePath = await this.getUpdatePackagePath(updatingVersion, this.getUpdateType());
  				if (await pfs.Promises.exists(updatePackagePath)) {
-@@ -157,3 +161,3 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
- 		} else {
--			const fastUpdatesEnabled = this.configurationService.getValue('update.enableWindowsBackgroundUpdates');
-+			const fastUpdatesEnabled = getUpdateType() === UpdateType.Setup && this.configurationService.getValue('update.enableWindowsBackgroundUpdates');
- 			// GC for background updates in system setup happens via inno_setup since it requires
-@@ -176,12 +180,22 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
+ 					await this._applySpecificUpdate(updatePackagePath, updatingVersion);
+ 					this.logService.info(`update#doCheckForUpdates - successfully applied update to version ${updatingVersion}`);
+@@ -179,7 +178,7 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
+ 			return;
+ 		}
+ 
+-		const fastUpdatesEnabled = this.configurationService.getValue('update.enableWindowsBackgroundUpdates');
++		const fastUpdatesEnabled = this.getUpdateType() === UpdateType.Setup && this.configurationService.getValue('update.enableWindowsBackgroundUpdates');
+ 		// GC for background updates in system setup happens via inno_setup since it requires elevated permissions.
+ 		if (!fastUpdatesEnabled || this.productService.target !== 'user' || !this.productService.commit) {
+ 			return;
+@@ -205,16 +204,26 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
+ 		});
+ 	}
  
 -	protected buildUpdateFeedUrl(quality: string, commit: string, options?: IUpdateURLOptions): string | undefined {
 -		let platform = `win32-${process.arch}`;
 -
--		if (getUpdateType() === UpdateType.Archive) {
+-		if (this.getUpdateType() === UpdateType.Archive) {
 -			platform += '-archive';
 -		} else if (this.productService.target === 'user') {
 -			platform += '-user';
 +	protected buildUpdateFeedUrl(quality: string, _commit: string, _options?: IUpdateURLOptions): string {
 +		let target: Target;
 +
-+		switch (getUpdateType()) {
++		switch (this.getUpdateType()) {
 +			case UpdateType.Archive:
 +				target = "archive"
 +				break;
@@ -348,33 +428,34 @@ index bbbc3bde..372de75a 100644
 -		return createUpdateURL(this.productService.updateUrl!, platform, quality, commit, options);
 +		return createUpdateURL(this.productService, quality, process.platform, process.arch, target);
  	}
-@@ -193,6 +207,2 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
  
--		const internalOrg = this.getInternalOrg();
--		const background = !explicit && !internalOrg;
--		const url = this.buildUpdateFeedUrl(this.quality, pendingCommit ?? this.productService.commit!, { background, internalOrg });
--
- 		// Only set CheckingForUpdates if we're not already in Overwriting state
-@@ -202,9 +212,13 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
+ 	protected doCheckForUpdates(explicit: boolean, pendingCommit?: string): void {
+@@ -236,17 +245,17 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
+ 		const cts = this.checkCancellationTokenSource = new CancellationTokenSource();
+ 		const token = cts.token;
  
 -		const headers = getUpdateRequestHeaders(this.productService.version);
--		this.requestService.request({ url, headers, callSite: 'updateService.win32.checkForUpdates' }, CancellationToken.None)
+-		const promise = this.requestService.request({ url, headers, callSite: 'updateService.win32.checkForUpdates' }, token)
 -			.then<IUpdate | null>(asJson)
 -			.then(update => {
-+		const internalOrg = this.getInternalOrg();
-+		const background = !explicit && !internalOrg;
-+		const url = this.buildUpdateFeedUrl(this.quality, pendingCommit ?? this.productService.commit!, { background, internalOrg });
++		this.logService.info('update#doCheckForUpdates', { url, explicit });
 +
-+		this.logService.info('update#doCheckForUpdates', { url, explicit, background });
-+
-+		this._isLatestVersion(url, explicit)
++		const promise = this._isLatestVersion(url, explicit)
 +			.then((result) => {
- 				const updateType = getUpdateType();
+ 				const updateType = this.getUpdateType();
+ 
+ 				if (token.isCancellationRequested) {
+ 					return Promise.resolve(null);
+ 				}
  
 -				if (!update || !update.url || !update.version || !update.productVersion) {
 +				if(!result) {
  					// If we were checking for an overwrite update and found nothing newer,
-@@ -220,2 +234,9 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
+ 					// restore the Ready state with the pending update
+ 					if (this.state.type === StateType.Overwriting) {
+@@ -258,6 +267,13 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
+ 					return Promise.resolve(null);
+ 				}
  
 +				const { lastest, update } = result;
 +
@@ -384,47 +465,60 @@ index bbbc3bde..372de75a 100644
 +				}
 +
  				if (updateType === UpdateType.Archive) {
-@@ -237,3 +258,3 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
- 				return this.cleanup(update.version).then(() => {
--					return this.getUpdatePackagePath(update.version).then(updatePackagePath => {
-+					return this.getUpdatePackagePath(update.version, updateType).then(updatePackagePath => {
- 						return pfs.Promises.exists(updatePackagePath).then(exists => {
-@@ -245,3 +266,3 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
+ 					this.setState(State.AvailableForDownload(update));
+ 					return Promise.resolve(null);
+@@ -283,7 +299,7 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
  
--							return this.requestService.request({ url: update.url, callSite: 'updateService.win32.downloadUpdate' }, CancellationToken.None)
-+							return this.requestService.request({ url: update.url, callSite: NO_FETCH_TELEMETRY }, CancellationToken.None)
+ 							const downloadPath = `${updatePackagePath}.tmp`;
+ 
+-							return this.requestService.request({ url: update.url, callSite: 'updateService.win32.downloadUpdate' }, token)
++							return this.requestService.request({ url: update.url, callSite: NO_FETCH_TELEMETRY }, token)
  								.then(context => {
-@@ -290,8 +311,7 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
- 			})
--			.then(undefined, err => {
+ 									// Get total size from Content-Length header
+ 									const contentLengthHeader = context.res.headers['content-length'];
+@@ -323,7 +339,7 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
+ 						this.saveUpdateMetadata(update);
+ 						this.setState(State.Downloaded(update, explicit, this._overwrite));
+ 
+-						const fastUpdatesEnabled = this.configurationService.getValue('update.enableWindowsBackgroundUpdates');
++						const fastUpdatesEnabled = this.getUpdateType() === UpdateType.Setup && this.configurationService.getValue('update.enableWindowsBackgroundUpdates');
+ 						if (fastUpdatesEnabled && this.productService.target === 'user') {
+ 							this.doApplyUpdate();
+ 						} else {
+@@ -338,7 +354,6 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
+ 					return;
+ 				}
+ 
 -				this.telemetryService.publicLog2<{ messageHash: string }, UpdateErrorClassification>('update:error', { messageHash: String(hash(String(err))) });
--				this.logService.error(err);
-+			.then(undefined, (error) => {
-+				this.logService.error(error);
+ 				this.logService.error(err);
  
  				// only show message when explicitly checking for updates
--				const message: string | undefined = explicit ? (err.message || err) : undefined;
-+				const message: string | undefined = explicit ? (error.message || error) : undefined;
- 
-@@ -315,5 +335,7 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
+@@ -379,15 +394,17 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
+ 		void this.checkForUpdates(false);
+ 	}
  
 -	private async getUpdatePackagePath(version: string): Promise<string> {
-+	private async getUpdatePackagePath(version: string, type: UpdateType): Promise<string> {
++	private async getUpdatePackagePath(version: string, type?: UpdateType): Promise<string> {
  		const cachePath = await this.cachePath;
 -		return path.join(cachePath, `CodeSetup-${this.productService.quality}-${version}.exe`);
-+		const extension = type == UpdateType.WindowsInstaller ? 'msi' : 'exe'
++		const extension = (type ?? this.getUpdateType()) == UpdateType.WindowsInstaller ? 'msi' : 'exe'
 +
 +		return path.join(cachePath, `${this.productService.nameShort.replaceAll(/\s/g, '')}-${this.productService.quality}-${version}.${extension}`);
  	}
-@@ -321,3 +343,3 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
- 	private async cleanup(exceptVersion: string | null = null): Promise<void> {
--		const filter = exceptVersion ? (one: string) => !(new RegExp(`${this.productService.quality}-${exceptVersion}\\.exe$`).test(one)) : () => true;
-+		const filter = exceptVersion ? (one: string) => !(new RegExp(`${this.productService.quality}-${exceptVersion}\\.(exe|msi)$`).test(one)) : () => true;
  
-@@ -355,14 +377,10 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
- 		await pfs.Promises.writeFile(this.availableUpdate.updateFilePath, 'flag');
--		const child = spawn(this.availableUpdate.packagePath,
--			[
+ 	private async cleanup(exceptVersion: string | null = null): Promise<void> {
+ 		const relaunchArgumentsFileName = exceptVersion ? `${RELAUNCH_ARGUMENTS_FILE_PREFIX}${exceptVersion}` : undefined;
+ 		const filter = exceptVersion
+-			? (one: string) => one !== relaunchArgumentsFileName && !(new RegExp(`${this.productService.quality}-${exceptVersion}\\.exe$`).test(one))
++			? (one: string) => one !== relaunchArgumentsFileName && !(new RegExp(`${this.productService.quality}-${exceptVersion}\\.(exe|msi)$`).test(one))
+ 			: () => true;
+ 
+ 		const cachePath = await this.cachePath;
+@@ -429,30 +446,43 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
+ 			await this.unlink(progressFilePath);
+ 			await pfs.Promises.writeFile(this.availableUpdate.updateFilePath, 'flag');
+ 
+-			const installerArgs = [
 -				'/verysilent',
 -				'/log',
 -				`/update="${this.availableUpdate.updateFilePath}"`,
@@ -433,25 +527,31 @@ index bbbc3bde..372de75a 100644
 -				`/cancel="${cancelFilePath}"`,
 -				'/nocloseapplications',
 -				'/mergetasks=runcode,!desktopicon,!quicklaunchicon'
--			],
--			{
+-			];
+-
+-			// The restarting instance populates this file immediately before releasing the installer.
+-			const relaunchArgsFilePath = this.getRelaunchArgumentsFilePath(cachePath, update.version);
+-			installerArgs.push(`/relaunchargs="${relaunchArgsFilePath}"`);
+-
+-			const child = spawn(this.availableUpdate.packagePath,
+-				installerArgs,
+-				{
++			let child: ChildProcess;
 +
-+		let child: ChildProcess
++			const type = this.getUpdateType();
++			if (type == UpdateType.WindowsInstaller) {
++				this.logService.info(`update#doApplyUpdate - msiexec.exe /i ${this.availableUpdate.packagePath}`);
 +
-+		const type = getUpdateType();
-+		if (type == UpdateType.WindowsInstaller) {
-+			this.logService.info(`update#doApplyUpdate - msiexec.exe /i ${this.availableUpdate.packagePath}`);
-+
-+			child = spawn('msiexec.exe', ['/i', this.availableUpdate.packagePath], {
- 				detached: true,
-@@ -371,4 +389,23 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
- 				env: { ...process.env, __COMPAT_LAYER: 'RunAsInvoker' }
--			}
--		);
-+			});
-+		} else {
-+			child = spawn(this.availableUpdate.packagePath,
-+				[
++				child = spawn('msiexec.exe', ['/i', this.availableUpdate.packagePath], {
+ 					detached: true,
+ 					stdio: ['ignore', 'ignore', 'ignore'],
+-					windowsVerbatimArguments: true,
+ 					env: { ...process.env, __COMPAT_LAYER: 'RunAsInvoker' }
+-				}
+-			);
++				});
++			} else {
++				const installerArgs = [
 +					'/verysilent',
 +					'/log',
 +					`/update="${this.availableUpdate.updateFilePath}"`,
@@ -460,38 +560,90 @@ index bbbc3bde..372de75a 100644
 +					`/cancel="${cancelFilePath}"`,
 +					'/nocloseapplications',
 +					'/mergetasks=runcode,!desktopicon,!quicklaunchicon'
-+				],
-+				{
-+					detached: true,
-+					stdio: ['ignore', 'ignore', 'ignore'],
-+					windowsVerbatimArguments: true,
-+					env: { ...process.env, __COMPAT_LAYER: 'RunAsInvoker' }
-+				}
-+			);
-+		}
++				];
++
++				// The restarting instance populates this file immediately before releasing the installer.
++				const relaunchArgsFilePath = this.getRelaunchArgumentsFilePath(cachePath, update.version);
++				installerArgs.push(`/relaunchargs="${relaunchArgsFilePath}"`);
++
++				child = spawn(this.availableUpdate.packagePath,
++					installerArgs,
++					{
++						detached: true,
++						stdio: ['ignore', 'ignore', 'ignore'],
++						windowsVerbatimArguments: true,
++						env: { ...process.env, __COMPAT_LAYER: 'RunAsInvoker' }
++					}
++				);
++			}
  
-@@ -490,7 +527,19 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
+ 			// Track the process so we can cancel it if needed
+ 			this.availableUpdate.updateProcess = child;
+@@ -627,20 +657,32 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
+ 				// ignore
+ 			}
  		} else {
--			spawn(this.availableUpdate.packagePath, ['/silent', '/log', '/mergetasks=runcode,!desktopicon,!quicklaunchicon'], {
--				detached: true,
--				stdio: ['ignore', 'ignore', 'ignore'],
--				env: { ...process.env, __COMPAT_LAYER: 'RunAsInvoker' }
--			});
-+			const type = getUpdateType();
+-			const installerArgs = ['/silent', '/log', '/mergetasks=runcode,!desktopicon,!quicklaunchicon'];
++			const type = this.getUpdateType();
 +			if (type == UpdateType.WindowsInstaller) {
 +				this.logService.info(`update#doQuitAndInstall - msiexec.exe /i ${this.availableUpdate.packagePath}`);
-+
+ 
+-			// Preserve session defining arguments (e.g. --extensions-dir) across the installer relaunch (see #322663).
+-			const relaunchArgsFilePath = this.writeRelaunchArgumentsFile(this.cachePathSync, this.state.update.version);
+-			if (relaunchArgsFilePath) {
+-				installerArgs.push(`/relaunchargs="${relaunchArgsFilePath}"`);
 +				spawn('msiexec.exe', ['/i', this.availableUpdate.packagePath], {
 +					detached: true,
 +					stdio: ['ignore', 'ignore', 'ignore'],
 +					env: { ...process.env, __COMPAT_LAYER: 'RunAsInvoker' }
 +				});
-+			}
+ 			}
 +			else {
-+				spawn(this.availableUpdate.packagePath, ['/silent', '/log', '/mergetasks=runcode,!desktopicon,!quicklaunchicon'], {
++				const installerArgs = ['/silent', '/log', '/mergetasks=runcode,!desktopicon,!quicklaunchicon'];
+ 
+-			spawn(this.availableUpdate.packagePath, installerArgs, {
+-				detached: true,
+-				stdio: ['ignore', 'ignore', 'ignore'],
+-				windowsVerbatimArguments: true,
+-				env: { ...process.env, __COMPAT_LAYER: 'RunAsInvoker' }
+-			});
++				// Preserve session defining arguments (e.g. --extensions-dir) across the installer relaunch (see #322663).
++				const relaunchArgsFilePath = this.writeRelaunchArgumentsFile(this.cachePathSync, this.state.update.version);
++				if (relaunchArgsFilePath) {
++					installerArgs.push(`/relaunchargs="${relaunchArgsFilePath}"`);
++				}
++
++				spawn(this.availableUpdate.packagePath, installerArgs, {
 +					detached: true,
 +					stdio: ['ignore', 'ignore', 'ignore'],
++					windowsVerbatimArguments: true,
 +					env: { ...process.env, __COMPAT_LAYER: 'RunAsInvoker' }
 +				});
 +			}
  		}
+ 	}
+ 
+diff --git a/src/vs/platform/update/electron-main/win32UpdateType.ts b/src/vs/platform/update/electron-main/win32UpdateType.ts
+index 9a0dffa5..b6230ea8 100644
+--- a/src/vs/platform/update/electron-main/win32UpdateType.ts
++++ b/src/vs/platform/update/electron-main/win32UpdateType.ts
+@@ -10,5 +10,18 @@ export function isInnoSetupInstall(target: string | undefined): boolean {
+ }
+ 
+ export function getWin32UpdateType(target: string | undefined): UpdateType {
+-	return isInnoSetupInstall(target) ? UpdateType.Setup : UpdateType.Archive;
++	if (isInnoSetupInstall(target)) {
++		return UpdateType.Setup;
++	}
++
++	const { existsSync } = require('fs');
++	const { join, dirname, basename, normalize } = require('path');
++
++	if (existsSync(join(dirname(process.execPath), 'unins000.exe'))) {
++		return UpdateType.Setup;
++	} else if (basename(normalize(join(process.execPath, '..', '..'))) === 'Program Files') {
++		return UpdateType.WindowsInstaller;
++	}
++
++	return UpdateType.Archive;
+ }

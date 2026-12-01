@@ -1,10 +1,10 @@
 diff --git a/src/vs/workbench/browser/parts/paneCompositeBar.ts b/src/vs/workbench/browser/parts/paneCompositeBar.ts
-index bc6003e2..428e660b 100644
+index 83595a02..60e76bb6 100644
 --- a/src/vs/workbench/browser/parts/paneCompositeBar.ts
 +++ b/src/vs/workbench/browser/parts/paneCompositeBar.ts
-@@ -32,6 +32,17 @@ import { IPaneCompositePart } from './paneCompositePart.js';
- import { IConfigurationService } from '../../../platform/configuration/common/configuration.js';
+@@ -34,6 +34,17 @@ import { IConfigurationService } from '../../../platform/configuration/common/co
  import { IViewsService } from '../../services/views/common/viewsService.js';
+ import { RunOnceScheduler } from '../../../base/common/async.js';
  
 +// RunQL: Default known RunQL panel view containers to the front of the
 +// bottom panel tab strip. Negative numbers sort before all built-in
@@ -20,7 +20,7 @@ index bc6003e2..428e660b 100644
  interface IPlaceholderViewContainer {
  	readonly id: string;
  	readonly name?: string;
-@@ -122,10 +133,10 @@ export class PaneCompositeBar extends Disposable {
+@@ -128,10 +139,10 @@ export class PaneCompositeBar extends Disposable {
  				id: container.id,
  				name: container.name,
  				visible: !this.shouldBeHidden(container.id, container),
@@ -32,8 +32,8 @@ index bc6003e2..428e660b 100644
 +		this.compositeBar = this.createCompositeBar(this.migrateRunQLPanelOrderOnce(cachedItems));
  		this.onDidRegisterViewContainers(this.getViewContainers());
  		this.registerListeners();
- 	}
-@@ -459,7 +470,7 @@ export class PaneCompositeBar extends Disposable {
+ 
+@@ -484,7 +495,7 @@ export class PaneCompositeBar extends Disposable {
  	}
  
  	private addComposite(viewContainer: ViewContainer): void {
@@ -42,7 +42,7 @@ index bc6003e2..428e660b 100644
  	}
  
  	private hideComposite(compositeId: string): void {
-@@ -524,6 +535,36 @@ export class PaneCompositeBar extends Disposable {
+@@ -554,6 +565,36 @@ export class PaneCompositeBar extends Disposable {
  		return this.viewDescriptorService.getViewContainersByLocation(this.location);
  	}
  
@@ -79,7 +79,7 @@ index bc6003e2..428e660b 100644
  	private updateCompositeBarItemsFromStorage(retainExisting: boolean): void {
  		if (this.pinnedViewContainersValue === this.getStoredPinnedViewContainersValue()) {
  			return;
-@@ -540,7 +581,7 @@ export class PaneCompositeBar extends Disposable {
+@@ -570,7 +611,7 @@ export class PaneCompositeBar extends Disposable {
  			newCompositeItems.push({
  				id: cachedViewContainer.id,
  				name: cachedViewContainer.name,
@@ -88,7 +88,7 @@ index bc6003e2..428e660b 100644
  				pinned: cachedViewContainer.pinned,
  				visible: cachedViewContainer.visible && !!this.getViewContainer(cachedViewContainer.id),
  			});
-@@ -563,7 +604,7 @@ export class PaneCompositeBar extends Disposable {
+@@ -593,7 +634,7 @@ export class PaneCompositeBar extends Disposable {
  					newCompositeItems.push({
  						id: viewContainer.id,
  						name: typeof viewContainer.title === 'string' ? viewContainer.title : viewContainer.title.value,

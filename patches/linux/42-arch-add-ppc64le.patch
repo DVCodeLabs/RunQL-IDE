@@ -1,8 +1,10 @@
 diff --git a/build/azure-pipelines/linux/setup-env.sh b/build/azure-pipelines/linux/setup-env.sh
-index fdb3707..67bc741 100755
+index 2ab9e1bb..c0b8d576 100755
 --- a/build/azure-pipelines/linux/setup-env.sh
 +++ b/build/azure-pipelines/linux/setup-env.sh
-@@ -76,2 +76,14 @@ elif [ "$npm_config_arch" == "arm" ]; then
+@@ -93,4 +93,16 @@ elif [ "$npm_config_arch" == "arm" ]; then
+   export VSCODE_REMOTE_CXX=$VSCODE_REMOTE_SYSROOT_DIR/arm-rpi-linux-gnueabihf/bin/arm-rpi-linux-gnueabihf-g++
+   export VSCODE_REMOTE_CXXFLAGS="--sysroot=$VSCODE_REMOTE_SYSROOT_DIR/arm-rpi-linux-gnueabihf/arm-rpi-linux-gnueabihf/sysroot"
    export VSCODE_REMOTE_LDFLAGS="--sysroot=$VSCODE_REMOTE_SYSROOT_DIR/arm-rpi-linux-gnueabihf/arm-rpi-linux-gnueabihf/sysroot -L$VSCODE_REMOTE_SYSROOT_DIR/arm-rpi-linux-gnueabihf/arm-rpi-linux-gnueabihf/sysroot/usr/lib/arm-linux-gnueabihf -L$VSCODE_REMOTE_SYSROOT_DIR/arm-rpi-linux-gnueabihf/arm-rpi-linux-gnueabihf/sysroot/lib/arm-linux-gnueabihf"
 +elif [ "$npm_config_arch" == "ppc64" ]; then
 +	# Set compiler toolchain for client native modules
@@ -18,67 +20,99 @@ index fdb3707..67bc741 100755
 +	export VSCODE_REMOTE_LDFLAGS="--sysroot=$VSCODE_REMOTE_SYSROOT_DIR/powerpc64le-linux-gnu/powerpc64le-linux-gnu/sysroot -L$VSCODE_REMOTE_SYSROOT_DIR/powerpc64le-linux-gnu/powerpc64le-linux-gnu/sysroot/usr/lib/powerpc64le-linux-gnu -L$VSCODE_REMOTE_SYSROOT_DIR/powerpc64le-linux-gnu/powerpc64le-linux-gnu/sysroot/lib/powerpc64le-linux-gnu"
  fi
 diff --git a/build/azure-pipelines/linux/verify-glibc-requirements.sh b/build/azure-pipelines/linux/verify-glibc-requirements.sh
-index 5294177..1e33aeb 100755
+index 52941776..1e33aebb 100755
 --- a/build/azure-pipelines/linux/verify-glibc-requirements.sh
 +++ b/build/azure-pipelines/linux/verify-glibc-requirements.sh
-@@ -9,2 +9,4 @@ elif [ "$VSCODE_ARCH" == "armhf" ]; then
+@@ -7,6 +7,8 @@ if [ "$VSCODE_ARCH" == "arm64" ]; then
+   TRIPLE="aarch64-linux-gnu"
+ elif [ "$VSCODE_ARCH" == "armhf" ]; then
    TRIPLE="arm-rpi-linux-gnueabihf"
 +elif [ "$VSCODE_ARCH" == "ppc64le" ]; then
 +  TRIPLE="powerpc64le-linux-gnu"
  fi
+ 
+ # Get all files with .node extension from server folder
 diff --git a/build/checksums/vscode-sysroot.txt b/build/checksums/vscode-sysroot.txt
-index 847383e..04962e7 100644
+index 847383e7..04962e71 100644
 --- a/build/checksums/vscode-sysroot.txt
 +++ b/build/checksums/vscode-sysroot.txt
-@@ -7 +7,3 @@ ac4b6b14b4cec027a22a51bbbb049b3504958a78106c8a8d5cec144206b767d1  x86_64-linux-g
+@@ -5,3 +5,5 @@ a0a1573e93191ae5e3735eb6107f4daeb4be7f99c5af229114d990ac77db33eb  arm-rpi-linux-
+ 375ecbb95c7eed95d6c7918af3c4418f2907e92e2f8d1b827a65bf46a8bbfc74  arm-rpi-linux-gnueabihf-glibc-2.28-gcc-8.5.0.tar.gz
+ ac4b6b14b4cec027a22a51bbbb049b3504958a78106c8a8d5cec144206b767d1  x86_64-linux-gnu-glibc-2.28-gcc-10.5.0.tar.gz
  1ebb6ef1fe2983269fd0855a88f9c9a37f9b515d16524a9146198e4cabdf34f7  x86_64-linux-gnu-glibc-2.28-gcc-8.5.0.tar.gz
 +fa8176d27be18bb0eeb7f55b0fa22255050b430ef68c29136599f02976eb0b1b  powerpc64le-linux-gnu-glibc-2.28.tar.gz
 +bdab0a372cf5bfdc154226cc5ed72d417096c725085d193509d1f12e0debec66  powerpc64le-linux-gnu-glibc-2.28-gcc-10.5.0.tar.gz
 diff --git a/build/gulpfile.reh.ts b/build/gulpfile.reh.ts
-index 904130f..42888f0 100644
+index 33d95aa3..bad8e1f0 100644
 --- a/build/gulpfile.reh.ts
 +++ b/build/gulpfile.reh.ts
-@@ -56,2 +56,3 @@ const BUILD_TARGETS = [
+@@ -51,6 +51,7 @@ const BUILD_TARGETS = [
+ 	{ platform: 'darwin', arch: 'arm64' },
+ 	{ platform: 'linux', arch: 'x64' },
  	{ platform: 'linux', arch: 'arm64' },
 +	{ platform: 'linux', arch: 'ppc64le' },
  	{ platform: 'alpine', arch: 'arm64' },
+ 	// legacy: we use to ship only one alpine so it was put in the arch, but now we ship
+ 	// multiple alpine images and moved to a better model (alpine as the platform)
 diff --git a/build/gulpfile.scan.ts b/build/gulpfile.scan.ts
-index 19e50c0..47b25cf 100644
+index 06aca72f..8b6e9a23 100644
 --- a/build/gulpfile.scan.ts
 +++ b/build/gulpfile.scan.ts
-@@ -24,2 +24,3 @@ const BUILD_TARGETS = [
+@@ -21,6 +21,7 @@ const BUILD_TARGETS = [
+ 	{ platform: 'linux', arch: 'x64' },
+ 	{ platform: 'linux', arch: 'armhf' },
  	{ platform: 'linux', arch: 'arm64' },
 +	{ platform: 'linux', arch: 'ppc64le' },
  ];
+ 
+ // The following files do not have PDBs downloaded for them during the download symbols process.
 diff --git a/build/gulpfile.vscode.linux.ts b/build/gulpfile.vscode.linux.ts
-index c5d2163..da4fc1f 100644
+index ce6a7211..15425060 100644
 --- a/build/gulpfile.vscode.linux.ts
 +++ b/build/gulpfile.vscode.linux.ts
-@@ -32,2 +32,3 @@ function getDebPackageArch(arch: string): string {
+@@ -33,6 +33,7 @@ function getDebPackageArch(arch: string): string {
+ 		case 'x64': return 'amd64';
+ 		case 'armhf': return 'armhf';
  		case 'arm64': return 'arm64';
 +		case 'ppc64le': return 'ppc64el';
  		default: throw new Error(`Unknown arch: ${arch}`);
-@@ -142,2 +143,3 @@ function getRpmPackageArch(arch: string): string {
+ 	}
+ }
+@@ -154,6 +155,7 @@ function getRpmPackageArch(arch: string): string {
+ 		case 'x64': return 'x86_64';
+ 		case 'armhf': return 'armv7hl';
  		case 'arm64': return 'aarch64';
 +		case 'ppc64le': return 'ppc64le';
  		default: throw new Error(`Unknown arch: ${arch}`);
-@@ -286,2 +288,3 @@ const BUILD_TARGETS = [
+ 	}
+ }
+@@ -302,6 +304,7 @@ const BUILD_TARGETS = [
+ 	{ arch: 'x64' },
+ 	{ arch: 'armhf' },
  	{ arch: 'arm64' },
 +	{ arch: 'ppc64le' },
  ];
+ 
+ BUILD_TARGETS.forEach(({ arch }) => {
 diff --git a/build/gulpfile.vscode.ts b/build/gulpfile.vscode.ts
-index 5e373f6..4e1fcf6 100644
+index f878ba69..5193af13 100644
 --- a/build/gulpfile.vscode.ts
 +++ b/build/gulpfile.vscode.ts
-@@ -702,2 +702,3 @@ const BUILD_TARGETS = [
+@@ -557,6 +557,7 @@ const BUILD_TARGETS = [
+ 	{ platform: 'linux', arch: 'x64' },
+ 	{ platform: 'linux', arch: 'armhf' },
  	{ platform: 'linux', arch: 'arm64' },
 +	{ platform: 'linux', arch: 'ppc64le' },
  ];
+ BUILD_TARGETS.forEach(buildTarget => {
+ 	const dashed = (str: string) => (str ? `-${str}` : ``);
 diff --git a/build/linux/debian/calculate-deps.ts b/build/linux/debian/calculate-deps.ts
-index 98a9630..6c6bbf5 100644
+index 1810fbe2..c92f8bb3 100644
 --- a/build/linux/debian/calculate-deps.ts
 +++ b/build/linux/debian/calculate-deps.ts
-@@ -61,2 +61,9 @@ function calculatePackageDeps(binaryPath: string, arch: DebianArchString, chromi
+@@ -62,6 +62,13 @@ function calculatePackageDeps(binaryPath: string, arch: DebianArchString, chromi
+ 				`-l${vscodeSysroot}/usr/lib/aarch64-linux-gnu`,
+ 				`-l${vscodeSysroot}/lib/aarch64-linux-gnu`);
  			break;
 +		case 'ppc64el':
 +		case 'ppc64le':
@@ -88,11 +122,15 @@ index 98a9630..6c6bbf5 100644
 +				`-l${vscodeSysroot}/lib/powerpc64le-linux-gnu`);
 +			break;
  	}
+ 	cmd.push(`-l${chromiumSysroot}/usr/lib`);
+ 	cmd.push(`-l${path.dirname(path.resolve(binaryPath))}`);
 diff --git a/build/linux/debian/dep-lists.ts b/build/linux/debian/dep-lists.ts
-index 78bfb66..5acd3a0 100644
+index 432c184b..946654df 100644
 --- a/build/linux/debian/dep-lists.ts
 +++ b/build/linux/debian/dep-lists.ts
-@@ -142,2 +142,41 @@ export const referenceGeneratedDepsByArch = {
+@@ -146,4 +146,43 @@ export const referenceGeneratedDepsByArch = {
+ 		'libxrandr2',
+ 		'xdg-utils (>= 1.0.2)'
  	],
 +	'ppc64el': [
 +		'ca-certificates',
@@ -135,10 +173,12 @@ index 78bfb66..5acd3a0 100644
 +	],
  };
 diff --git a/build/linux/debian/install-sysroot.ts b/build/linux/debian/install-sysroot.ts
-index 7b6ac8b..ef7dd2b 100644
+index 8104da6e..f497acea 100644
 --- a/build/linux/debian/install-sysroot.ts
 +++ b/build/linux/debian/install-sysroot.ts
-@@ -158,2 +158,7 @@ export async function getVSCodeSysroot(arch: DebianArchString, isMusl: boolean =
+@@ -124,6 +124,11 @@ export async function getVSCodeSysroot(arch: DebianArchString, isMusl: boolean =
+ 			expectedName = `arm-rpi-linux-gnueabihf${prefix}.tar.gz`;
+ 			triple = 'arm-rpi-linux-gnueabihf';
  			break;
 +		case 'ppc64le':
 +		case 'ppc64el':
@@ -146,11 +186,15 @@ index 7b6ac8b..ef7dd2b 100644
 +			triple = `powerpc64le-linux-gnu`;
 +			break;
  	}
+ 	console.log(`Fetching ${expectedName} for ${triple}`);
+ 	const checksumSha256 = getVSCodeSysrootChecksum(expectedName);
 diff --git a/build/linux/debian/types.ts b/build/linux/debian/types.ts
-index e97485e..c56d067 100644
+index e97485ef..c56d0678 100644
 --- a/build/linux/debian/types.ts
 +++ b/build/linux/debian/types.ts
-@@ -5,6 +5,6 @@
+@@ -3,8 +3,8 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
  
 -export type DebianArchString = 'amd64' | 'armhf' | 'arm64';
 +export type DebianArchString = 'amd64' | 'armhf' | 'arm64' | 'ppc64el' | 'ppc64le';
@@ -160,10 +204,12 @@ index e97485e..c56d067 100644
 +	return ['amd64', 'armhf', 'arm64', 'ppc64el', 'ppc64le'].includes(s);
  }
 diff --git a/build/linux/rpm/dep-lists.ts b/build/linux/rpm/dep-lists.ts
-index 0424c8d..c7e0820 100644
+index 7072fa19..905d648f 100644
 --- a/build/linux/rpm/dep-lists.ts
 +++ b/build/linux/rpm/dep-lists.ts
-@@ -318,2 +318,102 @@ export const referenceGeneratedDepsByArch = {
+@@ -328,5 +328,105 @@ export const referenceGeneratedDepsByArch = {
+ 		'rpmlib(FileDigests) <= 4.6.0-1',
+ 		'rtld(GNU_HASH)',
  		'xdg-utils'
 +	],
 +	"ppc64le": [
@@ -266,11 +312,14 @@ index 0424c8d..c7e0820 100644
 +		'rtld(GNU_HASH)',
 +		'xdg-utils'
  	]
+ };
 diff --git a/build/linux/rpm/types.ts b/build/linux/rpm/types.ts
-index c6a01da..3f3c3f5 100644
+index c6a01da1..3f3c3f5f 100644
 --- a/build/linux/rpm/types.ts
 +++ b/build/linux/rpm/types.ts
-@@ -5,6 +5,6 @@
+@@ -3,8 +3,8 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
  
 -export type RpmArchString = 'x86_64' | 'armv7hl' | 'aarch64';
 +export type RpmArchString = 'x86_64' | 'armv7hl' | 'aarch64' | 'ppc64le';
@@ -279,89 +328,124 @@ index c6a01da..3f3c3f5 100644
 -	return ['x86_64', 'armv7hl', 'aarch64'].includes(s);
 +	return ['x86_64', 'armv7hl', 'aarch64', 'ppc64le'].includes(s);
  }
-diff --git a/build/npm/preinstall.ts b/build/npm/preinstall.ts
-index dd53ff4..ca427d9 100644
---- a/build/npm/preinstall.ts
-+++ b/build/npm/preinstall.ts
-@@ -149,3 +149,7 @@ function installHeaders() {
- 			} catch (error) {
--				throw new Error(`Error applying v8-source-location.patch: ${(error as Error).message}`);
-+				if (process.env['VSCODE_ARCH'] === 'ppc64le') {
-+						console.log('Ignoring patch error for ppc64le architecture');
-+				} else {
-+						throw new Error(`Error applying v8-source-location.patch: ${(error as Error).message}`);
-+				}
- 			}
 diff --git a/cli/src/update_service.rs b/cli/src/update_service.rs
-index 3b7ef5c..ec97760 100644
+index 8d2d5683..dc52c621 100644
 --- a/cli/src/update_service.rs
 +++ b/cli/src/update_service.rs
-@@ -183,2 +183,3 @@ pub enum Platform {
+@@ -224,6 +224,7 @@ pub enum Platform {
+ 	LinuxARM64Legacy,
+ 	LinuxARM32,
  	LinuxARM32Legacy,
 +	LinuxPPC64LE,
  	DarwinX64,
-@@ -201,2 +202,3 @@ impl Platform {
+ 	DarwinARM64,
+ 	WindowsX64,
+@@ -242,6 +243,7 @@ impl Platform {
+ 			Platform::LinuxARM64Legacy => "arm64",
+ 			Platform::LinuxARM32 => "armhf",
  			Platform::LinuxARM32Legacy => "armhf",
 +			Platform::LinuxPPC64LE => "ppc64le",
  			Platform::DarwinX64 => "x64",
-@@ -220,2 +222,3 @@ impl Platform {
+ 			Platform::DarwinARM64 => "arm64",
+ 			Platform::WindowsX64 => "x64",
+@@ -261,6 +263,7 @@ impl Platform {
+ 			Platform::LinuxARM64Legacy => "linux",
+ 			Platform::LinuxARM32 => "linux",
  			Platform::LinuxARM32Legacy => "linux",
 +			Platform::LinuxPPC64LE => "linux",
  			Platform::DarwinX64 => "darwin",
-@@ -248,2 +251,4 @@ impl Platform {
+ 			Platform::DarwinARM64 => "darwin",
+ 			Platform::WindowsX64 => "win32",
+@@ -289,6 +292,8 @@ impl Platform {
+ 			Some(Platform::LinuxARM32)
+ 		} else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
  			Some(Platform::LinuxARM64)
 +		} else if cfg!(all(target_os = "linux", target_arch = "powerpc64")) {
 +			Some(Platform::LinuxPPC64LE)
  		} else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
-@@ -275,2 +280,3 @@ impl fmt::Display for Platform {
+ 			Some(Platform::DarwinX64)
+ 		} else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+@@ -316,6 +321,7 @@ impl fmt::Display for Platform {
+ 			Platform::LinuxARM64Legacy => "LinuxARM64Legacy",
+ 			Platform::LinuxARM32 => "LinuxARM32",
  			Platform::LinuxARM32Legacy => "LinuxARM32Legacy",
 +			Platform::LinuxPPC64LE => "LinuxPPC64LE",
  			Platform::DarwinX64 => "DarwinX64",
+ 			Platform::DarwinARM64 => "DarwinARM64",
+ 			Platform::WindowsX64 => "WindowsX64",
 diff --git a/cli/src/util/prereqs.rs b/cli/src/util/prereqs.rs
-index 44c8597..205c274 100644
+index 5295f478..41ad291c 100644
 --- a/cli/src/util/prereqs.rs
 +++ b/cli/src/util/prereqs.rs
-@@ -82,2 +82,4 @@ impl PreReqChecker {
+@@ -78,6 +78,8 @@ impl PreReqChecker {
+ 					Platform::LinuxX64
+ 				} else if cfg!(target_arch = "arm") {
  					Platform::LinuxARM32
 +				} else if cfg!(target_arch = "powerpc64") {
 +					Platform::LinuxPPC64LE
  				} else {
-@@ -207,2 +209,4 @@ async fn check_glibcxx_version() -> Result<bool, String> {
+ 					Platform::LinuxARM64
+ 				});
+@@ -203,6 +205,8 @@ async fn check_glibcxx_version() -> Result<bool, String> {
+ 
+ 	#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
  	const DEFAULT_LIB_PATH: &str = "/usr/lib64/libstdc++.so.6";
 +	#[cfg(target_arch = "powerpc64")]
 +	const DEFAULT_LIB_PATH: &str = "/usr/lib64/libstdc++.so.6";
  	#[cfg(any(target_arch = "x86", target_arch = "arm"))]
+ 	const DEFAULT_LIB_PATH: &str = "/usr/lib/libstdc++.so.6";
+ 	const LDCONFIG_PATH: &str = "/sbin/ldconfig";
 diff --git a/resources/server/bin/helpers/check-requirements-linux.sh b/resources/server/bin/helpers/check-requirements-linux.sh
-index 8ea4c0b..94028e3 100644
+index 8ea4c0b5..94028e34 100644
 --- a/resources/server/bin/helpers/check-requirements-linux.sh
 +++ b/resources/server/bin/helpers/check-requirements-linux.sh
-@@ -55,2 +55,3 @@ case $ARCH in
+@@ -53,6 +53,7 @@ case $ARCH in
+ 			LDCONFIG_ARCH="AArch64"
+ 		fi
  		;;
 +    ppc64le) LDCONFIG_ARCH="64bit";;
  esac
+ 
+ if [ "$OS_ID" != "alpine" ]; then
 diff --git a/src/vs/platform/extensionManagement/common/extensionManagement.ts b/src/vs/platform/extensionManagement/common/extensionManagement.ts
-index ab11f6b..fd1ec31 100644
+index d15c6b18..63030b97 100644
 --- a/src/vs/platform/extensionManagement/common/extensionManagement.ts
 +++ b/src/vs/platform/extensionManagement/common/extensionManagement.ts
-@@ -48,2 +48,3 @@ export function TargetPlatformToString(targetPlatform: TargetPlatform) {
+@@ -48,6 +48,7 @@ export function TargetPlatformToString(targetPlatform: TargetPlatform) {
+ 		case TargetPlatform.LINUX_X64: return 'Linux 64 bit';
+ 		case TargetPlatform.LINUX_ARM64: return 'Linux ARM 64';
  		case TargetPlatform.LINUX_ARMHF: return 'Linux ARM';
 +		case TargetPlatform.LINUX_PPC64LE: return 'Linux PowerPC64';
  
-@@ -71,2 +72,3 @@ export function toTargetPlatform(targetPlatform: string): TargetPlatform {
+ 		case TargetPlatform.ALPINE_X64: return 'Alpine Linux 64 bit';
+ 		case TargetPlatform.ALPINE_ARM64: return 'Alpine ARM 64';
+@@ -71,6 +72,7 @@ export function toTargetPlatform(targetPlatform: string): TargetPlatform {
+ 		case TargetPlatform.LINUX_X64: return TargetPlatform.LINUX_X64;
+ 		case TargetPlatform.LINUX_ARM64: return TargetPlatform.LINUX_ARM64;
  		case TargetPlatform.LINUX_ARMHF: return TargetPlatform.LINUX_ARMHF;
 +		case TargetPlatform.LINUX_PPC64LE: return TargetPlatform.LINUX_PPC64LE;
  
-@@ -106,2 +108,5 @@ export function getTargetPlatform(platform: Platform | 'alpine', arch: string |
+ 		case TargetPlatform.ALPINE_X64: return TargetPlatform.ALPINE_X64;
+ 		case TargetPlatform.ALPINE_ARM64: return TargetPlatform.ALPINE_ARM64;
+@@ -106,6 +108,9 @@ export function getTargetPlatform(platform: Platform | 'alpine', arch: string |
+ 			if (arch === 'arm') {
+ 				return TargetPlatform.LINUX_ARMHF;
  			}
 +			if (arch === 'ppc64le') {
 +				return TargetPlatform.LINUX_PPC64LE;
 +			}
  			return TargetPlatform.UNKNOWN;
+ 
+ 		case 'alpine':
 diff --git a/src/vs/platform/extensions/common/extensions.ts b/src/vs/platform/extensions/common/extensions.ts
-index 3e5b309..0fbbb67 100644
+index 5bedd79b..03cc3519 100644
 --- a/src/vs/platform/extensions/common/extensions.ts
 +++ b/src/vs/platform/extensions/common/extensions.ts
-@@ -343,2 +343,3 @@ export const enum TargetPlatform {
+@@ -412,6 +412,7 @@ export const enum TargetPlatform {
+ 	LINUX_X64 = 'linux-x64',
+ 	LINUX_ARM64 = 'linux-arm64',
  	LINUX_ARMHF = 'linux-armhf',
 +	LINUX_PPC64LE = 'linux-ppc64le',
  
+ 	ALPINE_X64 = 'alpine-x64',
+ 	ALPINE_ARM64 = 'alpine-arm64',

@@ -1,20 +1,26 @@
 diff --git a/src/vs/platform/extensionManagement/common/extensionGalleryService.ts b/src/vs/platform/extensionManagement/common/extensionGalleryService.ts
-index 6414a46..0bdc5a2 100644
+index 37a7d8c3..a0562467 100644
 --- a/src/vs/platform/extensionManagement/common/extensionGalleryService.ts
 +++ b/src/vs/platform/extensionManagement/common/extensionGalleryService.ts
-@@ -1944,3 +1944,3 @@ export abstract class AbstractExtensionGalleryService implements IExtensionGalle
+@@ -2001,13 +2001,19 @@ export abstract class AbstractExtensionGalleryService implements IExtensionGalle
+ 		}
  
+ 		const accessToken = await this.extensionGalleryManifestService.getAccessToken(this.extensionsControlUrl);
 -		const context = await this.requestService.request({
 +		const requestOptions: IRequestOptions = {
  			type: 'GET',
-@@ -1949,3 +1949,9 @@ export abstract class AbstractExtensionGalleryService implements IExtensionGalle
+ 			url: this.extensionsControlUrl,
+ 			headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+ 			timeout: this.getRequestTimeout(),
  			callSite: 'extensionGalleryService.getExtensionsControlManifest'
 -		}, CancellationToken.None);
 +		};
 +
 +		if (!isWeb) {
-+			requestOptions.headers = { Connection: 'close' };
++			requestOptions.headers = { ...requestOptions.headers, Connection: 'close' };
 +		}
 +
 +		const context = await this.requestService.request(requestOptions, CancellationToken.None);
  
+ 		if (context.res.statusCode !== 200) {
+ 			throw new Error('Could not get extensions report.');

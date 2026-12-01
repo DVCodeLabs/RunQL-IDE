@@ -21,17 +21,30 @@ encode_runql_client_version() {
 # Derive a proper 4-part installer version (major.minor.build.revision) from
 # the encoded RELEASE_VERSION. This is the form fed to platform installers that
 # strictly validate Version parsing (MSI candle.exe, Inno Setup RawVersion,
-# update-check productVersion). Each component fits in Int32/UInt16.
+# update-check productVersion). Each component must be 0–65535 (UInt16).
 #
 # RELEASE_VERSION scheme: ${BASE_RELEASE_VERSION}${RUNQL_SUFFIX_6}[-insider]
 # BASE_RELEASE_VERSION is read from upstream/${VSCODE_QUALITY}.json when
 # present, otherwise it falls back to ${MS_MAJOR}.${MS_MINOR}.${MS_PATCH}${TIME_PATCH_4}.
-# e.g. 1.121.03429010402 -> 1.121.3429.10402
+#
+# Field layout (MSI only compares the first three fields for upgrades):
+#   field 1 = VS Code major
+#   field 2 = VS Code minor
+#   field 3 = encoded RunQL extension version  (compared by MSI)
+#   field 4 = VS Code build number             (ignored by MSI)
+# e.g. 1.121.03429010402 -> 1.121.10402.3429
 compute_installer_version() {
   local release_version="${1%-insider}"
 
   if [[ "${release_version}" =~ ^([0-9]+)\.([0-9]+)\.[0-9]([0-9]{4})([0-9]{6})$ ]]; then
-    printf "%d.%d.%d.%d" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "$((10#${BASH_REMATCH[3]}))" "$((10#${BASH_REMATCH[4]}))"
+    local ext_field=$((10#${BASH_REMATCH[4]}))
+    local build_field=$((10#${BASH_REMATCH[3]}))
+    if (( ext_field > 65535 )); then
+      echo "Error: encoded RunQL extension version ${ext_field} exceeds MSI field limit of 65535." >&2
+      echo "       The extension version encoding (printf \"%02d%02d%02d\") no longer fits." >&2
+      exit 1
+    fi
+    printf "%d.%d.%d.%d" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${ext_field}" "${build_field}"
   elif [[ "${release_version}" =~ ^([0-9]+)\.([0-9]+)\.[0-9]([0-9]{4})$ ]]; then
     printf "%d.%d.%d.0" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "$((10#${BASH_REMATCH[3]}))"
   elif [[ "${release_version}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then

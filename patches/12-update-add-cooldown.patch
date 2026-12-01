@@ -1,8 +1,10 @@
 diff --git a/src/vs/platform/update/common/update.config.contribution.ts b/src/vs/platform/update/common/update.config.contribution.ts
-index 2c63e9e6..e98ed806 100644
+index 1f7f0605..5b03c936 100644
 --- a/src/vs/platform/update/common/update.config.contribution.ts
 +++ b/src/vs/platform/update/common/update.config.contribution.ts
-@@ -65,2 +65,10 @@ configurationRegistry.registerConfiguration({
+@@ -63,6 +63,14 @@ configurationRegistry.registerConfiguration({
+ 			description: localize('updateMode', "Configure whether you receive automatic updates. The updates are fetched from a Microsoft online service."),
+ 			deprecationMessage: localize('deprecated', "This setting is deprecated, please use '{0}' instead.", 'update.mode')
  		},
 +		'update.minReleaseAge': {
 +			type: 'integer',
@@ -13,47 +15,50 @@ index 2c63e9e6..e98ed806 100644
 +			description: localize('update.cooldown', "Control how old an update needs to be before installing it, in minutes. Values above 5 minutes are capped."),
 +		},
  		'update.enableWindowsBackgroundUpdates': {
+ 			type: 'boolean',
+ 			default: true,
 diff --git a/src/vs/platform/update/electron-main/abstractUpdateService.ts b/src/vs/platform/update/electron-main/abstractUpdateService.ts
-index d776f408..70b86dce 100644
+index 92ff1f1d..5c530ea6 100644
 --- a/src/vs/platform/update/electron-main/abstractUpdateService.ts
 +++ b/src/vs/platform/update/electron-main/abstractUpdateService.ts
-@@ -459,3 +459,30 @@ export abstract class AbstractUpdateService implements IUpdateService {
+@@ -698,6 +698,30 @@ export abstract class AbstractUpdateService extends Disposable implements IUpdat
  
--				return Promise.resolve({ lastest, update });
-+				const configuredMinReleaseAge = this.configurationService.getValue<number>('update.minReleaseAge');
-+				const minReleaseAge = Math.min(Math.max(configuredMinReleaseAge ?? 0, 0), 5);
+ 				const lastest = semver.compareBuild(currentVersion, fetchedVersion) >= 0;
+ 
++				if (!lastest) {
++					const configuredMinReleaseAge = this.configurationService.getValue<number>('update.minReleaseAge');
++					const minReleaseAge = Math.min(Math.max(configuredMinReleaseAge ?? 0, 0), 5);
 +
-+				if(explicit || minReleaseAge === 0) {
-+					return Promise.resolve({ lastest, update });
++					if (minReleaseAge > 0) {
++						const releaseTimestamp = Number.parseInt(String((update as any).timestamp ?? ''), 10);
++						const releaseTimestampMillis = releaseTimestamp > 0 && releaseTimestamp < 10000000000 ? releaseTimestamp * 1000 : releaseTimestamp;
++						const releaseDate = Number.isFinite(releaseTimestampMillis) ? new Date(releaseTimestampMillis) : null;
++
++						this.logService.info(`update#isLatestVersion() - releaseDate: ${releaseDate}`);
++
++						if (releaseDate && !isNaN(releaseDate.getTime())) {
++							const age = Math.max(0, Math.floor((Date.now() - releaseDate.getTime()) / (1000 * 60)));
++							this.logService.info(`update#isLatestVersion() - releaseAge: ${age}, minReleaseAge: ${minReleaseAge}`);
++
++							if (age < minReleaseAge) {
++								return Promise.resolve(undefined);
++							}
++						} else {
++							this.logService.warn('update#isLatestVersion() - missing/invalid timestamp, proceeding without cooldown');
++						}
++					}
 +				}
 +
-+				const releaseTimestamp = Number.parseInt(String(update.timestamp ?? ''), 10);
-+				const releaseTimestampMillis = releaseTimestamp > 0 && releaseTimestamp < 10000000000 ? releaseTimestamp * 1000 : releaseTimestamp;
-+				const releaseDate = Number.isFinite(releaseTimestampMillis) ? new Date(releaseTimestampMillis) : null;
-+
-+				this.logService.info(`update#isLatestVersion() - releaseDate: ${releaseDate}`);
-+
-+				if(!releaseDate || isNaN(releaseDate.getTime())) {
-+					this.logService.warn('update#isLatestVersion() - missing/invalid timestamp, proceeding without cooldown');
-+					return Promise.resolve({ lastest, update });
-+				}
-+
-+				const age = Math.max(0, Math.floor((Date.now() - releaseDate.getTime()) / (1000 * 60)));
-+
-+				this.logService.info(`update#isLatestVersion() - releaseAge: ${age}, minReleaseAge: ${minReleaseAge}`);
-+
-+				if(age >= minReleaseAge) {
-+					return Promise.resolve({ lastest, update });
-+				}
-+				else {
-+					return Promise.resolve(undefined);
-+				}
+ 				return Promise.resolve({ lastest, update });
  			})
+ 	}
 diff --git a/src/vs/workbench/contrib/extensions/browser/extensions.contribution.ts b/src/vs/workbench/contrib/extensions/browser/extensions.contribution.ts
-index 464b3948..121bd09f 100644
+index 4f14e713..b9031872 100644
 --- a/src/vs/workbench/contrib/extensions/browser/extensions.contribution.ts
 +++ b/src/vs/workbench/contrib/extensions/browser/extensions.contribution.ts
-@@ -168,2 +168,9 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration)
+@@ -199,6 +199,13 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration)
+ 				default: false,
+ 				agentsWindow: { default: true, readOnly: true },
  			},
 +			'extensions.minReleaseAge': {
 +				type: 'integer',
@@ -63,17 +68,25 @@ index 464b3948..121bd09f 100644
 +				tags: ['usesOnlineServices']
 +			},
  			'extensions.showRecommendationsOnlyOnDemand': {
+ 				type: 'boolean',
+ 				deprecationMessage: localize('extensionsShowRecommendationsOnlyOnDemand_Deprecated', "This setting is deprecated. Use extensions.ignoreRecommendations setting to control recommendation notifications. Use Extensions view's visibility actions to hide Recommended view by default."),
 diff --git a/src/vs/workbench/contrib/extensions/browser/extensionsWorkbenchService.ts b/src/vs/workbench/contrib/extensions/browser/extensionsWorkbenchService.ts
-index 49b3ec6a..26f44277 100644
+index ee4027a2..5f93f1ac 100644
 --- a/src/vs/workbench/contrib/extensions/browser/extensionsWorkbenchService.ts
 +++ b/src/vs/workbench/contrib/extensions/browser/extensionsWorkbenchService.ts
-@@ -112,3 +112,4 @@ export class Extension implements IExtension {
+@@ -121,7 +121,8 @@ export class Extension implements IExtension {
+ 		@ITelemetryService private readonly telemetryService: ITelemetryService,
+ 		@ILogService private readonly logService: ILogService,
  		@IFileService private readonly fileService: IFileService,
 -		@IProductService private readonly productService: IProductService
 +		@IProductService private readonly productService: IProductService,
 +		@IConfigurationService protected configurationService: IConfigurationService
  	) {
-@@ -348,3 +349,11 @@ export class Extension implements IExtension {
+ 		this._local = local;
+ 		this._blockingInfo = _gallery?.blockingInfo;
+@@ -407,7 +408,15 @@ export class Extension implements IExtension {
+ 				return false;
+ 			}
  			if (semver.gt(this.latestVersion, this.version)) {
 -				return true;
 +				const minReleaseAge = this.configurationService.getValue<number>('extensions.minReleaseAge');
@@ -86,3 +99,5 @@ index 49b3ec6a..26f44277 100644
 +
 +				return age >= minReleaseAge;
  			}
+ 			if (this.outdatedTargetPlatform) {
+ 				return true;
