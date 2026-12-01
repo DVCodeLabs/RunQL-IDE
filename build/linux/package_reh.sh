@@ -155,7 +155,7 @@ else
   export VSCODE_SYSROOT_DIR=".build"
 fi
 
-node build/npm/preinstall.ts
+npm_config_node_gyp="$(which node-gyp 2>/dev/null || echo node-gyp)" node build/npm/preinstall.ts
 
 mv .npmrc .npmrc.bak
 cp ../npmrc .npmrc
