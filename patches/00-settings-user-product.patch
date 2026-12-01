@@ -1,19 +1,8 @@
 diff --git a/src/mainImpl.ts b/src/mainImpl.ts
-index 01234567..89abcdef 100644
+index e212ffaf..743c83c2 100644
 --- a/src/mainImpl.ts
 +++ b/src/mainImpl.ts
-@@ -6,6 +6,7 @@
- import * as path from 'node:path';
- import * as fs from 'original-fs';
- import * as os from 'node:os';
-+import { createRequire } from 'node:module';
- import { performance } from 'node:perf_hooks';
-@@ -22,6 +23,8 @@ import { NativeParsedArgs } from './vs/platform/environment/common/argv.js';
-
-+const require = createRequire(import.meta.url);
-+
- perf.mark('code/didStartMain');
-@@ -235,6 +238,19 @@ async function startup(codeCachePath: string | undefined, nlsConfig: INLSConfigu
+@@ -239,6 +239,14 @@ async function startup(codeCachePath: string | undefined, nlsConfig: INLSConfigu
  	process.env['VSCODE_NLS_CONFIG'] = JSON.stringify(nlsConfig);
  	process.env['VSCODE_CODE_CACHE_PATH'] = codeCachePath || '';
 
@@ -26,33 +15,8 @@ index 01234567..89abcdef 100644
 +	}
 +
  	// Bootstrap ESM
-diff --git a/src/cli.ts b/src/cli.ts
-index 01234567..89abcdef 100644
---- a/src/cli.ts
-+++ b/src/cli.ts
-@@ -5,6 +5,8 @@
-
-+import * as path from 'node:path';
-+import { createRequire } from 'node:module';
- import './bootstrap-cli.js'; // this MUST come before other imports as it changes global state
-@@ -10,6 +12,8 @@ import { resolveNLSConfiguration } from './vs/base/node/nls.js';
- import { product } from './bootstrap-meta.js';
-+import { getUserDataPath } from './vs/platform/environment/node/userDataPath.js';
-
-+const require = createRequire(import.meta.url);
- // NLS
-@@ -20,6 +24,19 @@ process.env['VSCODE_CLI'] = '1';
-
-+// Load user product.json overrides
-+try {
-+	const userDataPath = getUserDataPath({_:[]}, product.nameShort ?? 'code-oss-dev');
-+	const userProductPath = path.join(userDataPath, 'product.json');
-+	const productJson = require(userProductPath);
-+	globalThis._VSCODE_USER_PRODUCT_JSON = productJson;
-+} catch (ex) {
-+}
-+
- // Bootstrap ESM
+ 	perf.mark('code/willBootstrapESM');
+ 	await bootstrapESM();
 diff --git a/src/typings/vscode-globals-product.d.ts b/src/typings/vscode-globals-product.d.ts
 index ab169bd8..2155f5c1 100644
 --- a/src/typings/vscode-globals-product.d.ts

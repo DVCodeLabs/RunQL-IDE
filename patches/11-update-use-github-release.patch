@@ -206,18 +206,19 @@ index 611a252e..88901d42 100644
  	}
  
  	protected doCheckForUpdates(explicit: boolean, pendingCommit?: string): void {
-@@ -169,15 +152,36 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
+@@ -169,15 +152,43 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
  			return;
  		}
- 
+
+-		// When connection is metered and this is not an explicit check, avoid electron call as to not to trigger auto-download.
 +		this.logService.info('update#doCheckForUpdates', { url, explicit, background });
 +
 +		// When connection is metered and this is not an explicit check, avoid auto-download.
-+		if (!explicit && this.meteredConnectionService.isConnectionMetered) {
-+			this.logService.info('update#doCheckForUpdates - checking for update without auto-download because connection is metered');
-+			this.checkForUpdateNoDownload(url);
-+			return;
-+		}
+ 		if (!explicit && this.meteredConnectionService.isConnectionMetered) {
+ 			this.logService.info('update#doCheckForUpdates - checking for update without auto-download because connection is metered');
+ 			this.checkForUpdateNoDownload(url);
+ 			return;
+ 		}
 
 -		this.logService.trace('update#doCheckForUpdates - using Electron autoUpdater', { url, explicit, background });
 -		this.host.checkForUpdates();
@@ -252,7 +253,7 @@ index 611a252e..88901d42 100644
  	}
  
  	/**
-@@ -190,7 +194,7 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
+@@ -190,7 +201,7 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
  		this.logService.trace('update#checkForUpdateNoDownload - checking update server', { url, headers });
  
  		try {
@@ -297,28 +298,27 @@ index dbb08664..53904dab 100644
  	}
  
  	protected doCheckForUpdates(explicit: boolean, _pendingCommit?: string): void {
-@@ -43,33 +42,37 @@ export class LinuxUpdateService extends AbstractUpdateService {
+@@ -43,33 +42,45 @@ export class LinuxUpdateService extends AbstractUpdateService {
  			return;
  		}
- 
+
 +		this.setState(State.CheckingForUpdates(explicit));
 +
  		const internalOrg = this.getInternalOrg();
  		const background = !explicit && !internalOrg;
  		const url = this.buildUpdateFeedUrl(this.quality, this.productService.commit!, { background, internalOrg });
 -		this.setState(State.CheckingForUpdates(explicit));
- 
+
 -		this.requestService.request({ url, callSite: 'updateService.linux.checkForUpdates' }, CancellationToken.None)
 -			.then<IUpdate | null>(asJson)
 -			.then(update => {
 -				// If updates were disabled mid-check, ignore the result so we don't leave the Disabled state.
--				if (this.state.type !== StateType.CheckingForUpdates) {
--					return;
 +		this.logService.info('update#doCheckForUpdates', { url, explicit, background });
 +
 +		this._isLatestVersion(url, explicit)
 +			.then((result) => {
-+				if (this.state.type !== StateType.CheckingForUpdates) {
+ 				if (this.state.type !== StateType.CheckingForUpdates) {
+-					return;
 +					return Promise.resolve(null);
 +				}
 +
@@ -334,22 +334,19 @@ index dbb08664..53904dab 100644
 -				} else {
 -					this.setState(State.AvailableForDownload(update));
  				}
--			})
--			.then(undefined, err => {
--				if (this.state.type !== StateType.CheckingForUpdates) {
--					return;
 +				else {
 +					this.setState(State.AvailableForDownload(result.update));
++				}
++
++				return Promise.resolve(null);
+ 			})
+-			.then(undefined, err => {
++			.then(undefined, (error) => {
+ 				if (this.state.type !== StateType.CheckingForUpdates) {
+ 					return;
  				}
 
 -				this.logService.error(err);
-+				return Promise.resolve(null);
-+			})
-+			.then(undefined, (error) => {
-+				if (this.state.type !== StateType.CheckingForUpdates) {
-+					return;
-+				}
-+
 +				this.logService.error(error);
 +
  				// only show message when explicitly checking for updates

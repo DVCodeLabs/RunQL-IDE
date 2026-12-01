@@ -21,7 +21,7 @@ diff --git a/src/vs/platform/update/electron-main/abstractUpdateService.ts b/src
 index 92ff1f1d..5c530ea6 100644
 --- a/src/vs/platform/update/electron-main/abstractUpdateService.ts
 +++ b/src/vs/platform/update/electron-main/abstractUpdateService.ts
-@@ -698,6 +698,30 @@ export abstract class AbstractUpdateService extends Disposable implements IUpdat
+@@ -698,6 +698,31 @@ export abstract class AbstractUpdateService extends Disposable implements IUpdat
  
  				const latest = semver.compareBuild(currentVersion, fetchedVersion) >= 0;
  
