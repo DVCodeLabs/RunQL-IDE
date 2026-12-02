@@ -243,18 +243,6 @@ index fd4d00ea..92ddc996 100644
 +    min-height: calc(var(--vscode-workbench-sidebar-font-size) * 1.846154)
 +}
 \ No newline at end of file
-diff --git a/src/vs/base/browser/ui/selectBox/selectBoxCustom.ts b/src/vs/base/browser/ui/selectBox/selectBoxCustom.ts
-index 7f140a50..c99cac28 100644
---- a/src/vs/base/browser/ui/selectBox/selectBoxCustom.ts
-+++ b/src/vs/base/browser/ui/selectBox/selectBoxCustom.ts
-@@ -6,6 +6,7 @@
- import { localize } from '../../../../nls.js';
- import * as arrays from '../../../common/arrays.js';
- import { Emitter, Event } from '../../../common/event.js';
-+import { FONT } from '../../../common/font.js';
- import { KeyCode, KeyCodeUtils } from '../../../common/keyCodes.js';
- import { Disposable, DisposableStore, IDisposable, MutableDisposable } from '../../../common/lifecycle.js';
- import { isMacintosh } from '../../../common/platform.js';
 diff --git a/src/vs/base/browser/ui/splitview/paneview.css b/src/vs/base/browser/ui/splitview/paneview.css
 index 05c7312e..79a63f75 100644
 --- a/src/vs/base/browser/ui/splitview/paneview.css
