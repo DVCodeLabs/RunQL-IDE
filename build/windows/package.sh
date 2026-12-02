@@ -15,6 +15,7 @@ cd vscode || { echo "'vscode' dir not found"; exit 1; }
 
 jq 'del(.scripts.preinstall)' package.json > package.json.tmp && mv package.json.tmp package.json
 npm install -g "pnpm@$(node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).packageManager?.split('@')[1] || '12.16.0'")"
+export pnpm_config_frozen_lockfile=false
 
 for i in {1..5}; do # try 5 times
   npm install && break

@@ -219,7 +219,7 @@ cp ../npmrc .npmrc
 # pnpm so postinstall.ts can run subdirectory installs
 jq 'del(.scripts.preinstall)' package.json > package.json.tmp && mv package.json.tmp package.json
 npm install -g "pnpm@$(node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).packageManager?.split('@')[1] || '12.16.0'")"
-export npm_config_frozen_lockfile=false
+export pnpm_config_frozen_lockfile=false
 
 for i in {1..5}; do # try 5 times
   if [[ "${CI_BUILD}" != "no" && "${OS_NAME}" == "osx" ]]; then
