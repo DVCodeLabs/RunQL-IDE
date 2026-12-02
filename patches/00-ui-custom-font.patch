@@ -968,7 +968,15 @@ diff --git a/src/vs/workbench/browser/parts/auxiliarybar/auxiliaryBarPart.ts b/s
 index cd87dd73..b1c6e355 100644
 --- a/src/vs/workbench/browser/parts/auxiliarybar/auxiliaryBarPart.ts
 +++ b/src/vs/workbench/browser/parts/auxiliarybar/auxiliaryBarPart.ts
-@@ -146,6 +146,12 @@ export class AuxiliaryBarPart extends AbstractPaneCompositePart {
+@@ -35,5 +35,7 @@ import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
+ import { VisibleViewContainersTracker } from '../visibleViewContainersTracker.js';
+ import { Extensions } from '../../panecomposite.js';
+ import { IToolBarResponsiveBehaviorOptions } from '../../../../base/browser/ui/toolbar/toolbar.js';
++import { FONT, getFontSize, updateSidebarSize } from '../../../../base/common/font.js';
++import { SidebarPart } from '../sidebar/sidebarPart.js';
+ 
+ export class AuxiliaryBarPart extends AbstractPaneCompositePart {
+@@ -148,6 +150,12 @@ export class AuxiliaryBarPart extends AbstractPaneCompositePart {
  			} else if (e.affectsConfiguration(LayoutSettings.ACTIVITY_BAR_AUTO_HIDE)) {
  				this.onDidChangeActivityBarLocation();
  			}
@@ -1053,10 +1061,12 @@ index 90db0f96..700e7c6b 100644
  import { applyDragImage } from '../../../../base/browser/ui/dnd/dnd.js';
  import { EditorAddTabControl } from './editorAddTabControl.js';
  import { EditorTransferTarget, getGroupTransferVeto, IEditorTransferVeto, transferToNewWindow } from './editorTransferVeto.js';
-@@ -182,6 +184,17 @@ export abstract class EditorTabsControl extends Themable implements IEditorTabsC
+@@ -182,6 +183,19 @@ export abstract class EditorTabsControl extends Themable implements IEditorTabsC
  
  		const container = this.create(parent);
  
++		const configurationService = this.configurationService = this.instantiationService.invokeFunction(a => a.get(IConfigurationService));
++
 +		this._register(configurationService.onDidChangeConfiguration(e => {
 +			if (e.affectsConfiguration('workbench.tabs.experimental.fontFamily')) {
 +				this.applyTabsFontFamily();
@@ -1071,7 +1081,7 @@ index 90db0f96..700e7c6b 100644
  		// Context Keys
  		this.contextMenuContextKeyService = this._register(this.contextKeyService.createScoped(container));
  		const scopedInstantiationService = this._register(this.instantiationService.createChild(new ServiceCollection(
-@@ -205,11 +218,41 @@ export abstract class EditorTabsControl extends Themable implements IEditorTabsC
+@@ -205,11 +217,41 @@ export abstract class EditorTabsControl extends Themable implements IEditorTabsC
  	}
  
  	protected create(parent: HTMLElement): HTMLElement {
@@ -1736,16 +1746,10 @@ index cd93a447..aeb3872c 100644
  
  	//#region IView
  
-@@ -129,6 +131,18 @@ export class SidebarPart extends AbstractPaneCompositePart {
+@@ -129,6 +131,12 @@ export class SidebarPart extends AbstractPaneCompositePart {
  			if (e.affectsConfiguration(LayoutSettings.ACTIVITY_BAR_AUTO_HIDE)) {
  				this.onDidChangeActivityBarLocation();
  			}
-+			if (e.affectsConfiguration(SidebarPart.fontSizeSettingsKey)) {
-+				this.applySidebarFontSize();
-+			}
-+			if (e.affectsConfiguration('workbench.sideBar.experimental.fontFamily')) {
-+				this.applySidebarFontFamily();
-+			}
 +			if (e.affectsConfiguration(SidebarPart.fontSizeSettingsKey)) {
 +				this.applySidebarFontSize();
 +			}
@@ -1765,42 +1769,10 @@ index cd93a447..aeb3872c 100644
  	}
  
  	override layout(width: number, height: number, top: number, left: number): void {
-@@ -331,6 +348,70 @@ export class SidebarPart extends AbstractPaneCompositePart {
+@@ -331,6 +342,38 @@ export class SidebarPart extends AbstractPaneCompositePart {
  		}
  	}
  
-+	private applySidebarFontFamily(container?: HTMLElement): void {
-+		const target = container ?? this.getContainer();
-+		if (!target) {
-+			return;
-+		}
-+
-+		const family = this.configurationService.getValue<string>('workbench.sideBar.experimental.fontFamily');
-+
-+		if (family) {
-+			target.style.setProperty('--vscode-workbench-sidebar-font-family', family);
-+		} else {
-+			target.style.removeProperty('--vscode-workbench-sidebar-font-family');
-+		}
-+
-+		this._onDidChange.fire(undefined); // Signal grid that size constraints changed
-+	}
-+
-+	private applySidebarFontSize(container?: HTMLElement): void {
-+		const target = container ?? this.getContainer();
-+		if (!target) {
-+			return;
-+		}
-+
-+		const configuredSize = getFontSize(this.configurationService, SidebarPart.fontSizeSettingsKey, FONT.defaultSidebarSize);
-+
-+		updateSidebarSize(configuredSize);
-+
-+		target.style.setProperty('--vscode-workbench-sidebar-font-size', `${FONT.sidebarSize}px`);
-+
-+		this._onDidChange.fire(undefined); // Signal grid that size constraints changed
-+	}
-+
 +	private applySidebarFontFamily(container?: HTMLElement): void {
 +		const target = container ?? this.getContainer();
 +		if (!target) {
@@ -1935,7 +1907,7 @@ index 2ac7bd0c..c18ab49f 100644
  
  	/**
  	 * Vertical padding reserved around the main status bar under the floating panels
-@@ -185,6 +185,24 @@ class StatusbarPart extends Part implements IStatusbarEntryContainer {
+@@ -185,6 +185,15 @@ class StatusbarPart extends Part implements IStatusbarEntryContainer {
  	) {
  		super(id, { hasTitle: false }, themeService, storageService, layoutService);
  
@@ -1948,61 +1920,19 @@ index 2ac7bd0c..c18ab49f 100644
 +			}
 +		}));
 +
-+		this._register(configurationService.onDidChangeConfiguration(e => {
-+			if (e.affectsConfiguration('workbench.statusBar.experimental.fontFamily')) {
-+				this.applyStatusBarFontFamily();
-+			}
-+			if (e.affectsConfiguration('workbench.statusBar.experimental.fontSize')) {
-+				this.applyStatusBarFontSize();
-+			}
-+		}));
-+
  		this.viewModel = this._register(new StatusbarViewModel(storageService));
  		this.onDidChangeEntryVisibility = this.viewModel.onDidChangeEntryVisibility;
  
-@@ -479,9 +497,75 @@ class StatusbarPart extends Part implements IStatusbarEntryContainer {
+@@ -479,9 +488,42 @@ class StatusbarPart extends Part implements IStatusbarEntryContainer {
  		// Initial status bar entries
  		this.createInitialStatusbarEntries();
  
 +		this.applyStatusBarFontFamily(this.element);
 +		this.applyStatusBarFontSize(this.element);
 +
-+		this.applyStatusBarFontFamily(this.element);
-+		this.applyStatusBarFontSize(this.element);
-+
  		return this.element;
  	}
  
-+	private applyStatusBarFontFamily(container?: HTMLElement): void {
-+		const target = container ?? this.getContainer();
-+		if (!target) {
-+			return;
-+		}
-+		const family = this.configurationService.getValue<string>('workbench.statusBar.experimental.fontFamily');
-+		if (family) {
-+			target.style.setProperty('--vscode-workbench-statusbar-font-family', family);
-+		} else {
-+			target.style.removeProperty('--vscode-workbench-statusbar-font-family');
-+		}
-+
-+		this._onDidChange.fire(undefined); // Signal grid that size constraints changed
-+	}
-+
-+	private applyStatusBarFontSize(container?: HTMLElement): void {
-+		const target = container ?? this.getContainer();
-+		if (!target) {
-+			return;
-+		}
-+
-+		const configuredSize = getFontSize(this.configurationService, 'workbench.statusBar.experimental.fontSize', FONT.defaultStatusBarSize);
-+
-+		updateStatusBarSize(configuredSize);
-+
-+		target.style.setProperty('--vscode-workbench-statusbar-font-size', `${FONT.statusBarSize}px`);
-+
-+		this._onDidChange.fire(undefined); // Signal grid that size constraints changed
-+	}
-+
 +	private applyStatusBarFontFamily(container?: HTMLElement): void {
 +		const target = container ?? this.getContainer();
 +		if (!target) {
@@ -2116,93 +2046,10 @@ diff --git a/src/vs/workbench/browser/workbench.contribution.ts b/src/vs/workben
 index bad349ed..22a56033 100644
 --- a/src/vs/workbench/browser/workbench.contribution.ts
 +++ b/src/vs/workbench/browser/workbench.contribution.ts
-@@ -761,6 +761,172 @@ const registry = Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Con
+@@ -761,6 +761,89 @@ const registry = Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Con
  				],
  				'included': isMacintosh
  			},
-+			'workbench.experimental.fontFamily': {
-+				type: 'string',
-+				description: localize('workbench.fontFamily', "Controls the font family in the workbench."),
-+				'tags': ['experimental']
-+			},
-+			'workbench.experimental.fontSize': {
-+				type: 'number',
-+				default: 13,
-+				minimum: 6,
-+				maximum: 32,
-+				markdownDescription: localize('workbench.fontSize', "Controls the font size in pixels for the workbench."),
-+				'tags': ['accessibility', 'experimental']
-+			},
-+			'workbench.activityBar.experimental.fontFamily': {
-+				type: 'string',
-+				default: '',
-+				markdownDescription: localize('activityBarFontFamily', "Controls the font family for the activity bar."),
-+				'tags': ['accessibility', 'experimental']
-+			},
-+			'workbench.activityBar.experimental.fontSize': {
-+				type: 'number',
-+				default: 16,
-+				minimum: 6,
-+				maximum: 32,
-+				markdownDescription: localize('activityBarFontSize', "Controls the font size in pixels for the activity bar."),
-+				'tags': ['accessibility', 'experimental']
-+			},
-+			'workbench.bottomPane.experimental.fontFamily': {
-+				type: 'string',
-+				default: '',
-+				markdownDescription: localize('bottomPaneFontFamily', "Controls the font family for the bottom panel."),
-+				'tags': ['accessibility', 'experimental']
-+			},
-+			'workbench.bottomPane.experimental.fontSize': {
-+				type: 'number',
-+				default: 13,
-+				minimum: 6,
-+				maximum: 32,
-+				markdownDescription: localize('bottomPaneFontSize', "Controls the font size in pixels for the bottom panel."),
-+				'tags': ['accessibility', 'experimental']
-+			},
-+			'workbench.sideBar.experimental.fontFamily': {
-+				type: 'string',
-+				default: '',
-+				markdownDescription: localize('sideBarFontFamily', "Controls the font family for the side bars."),
-+				'tags': ['accessibility', 'experimental']
-+			},
-+			'workbench.sideBar.experimental.fontSize': {
-+				type: 'number',
-+				default: 13,
-+				minimum: 6,
-+				maximum: 32,
-+				markdownDescription: localize('sideBarFontSize', "Controls the font size in pixels for the side bars."),
-+				tags: ['accessibility', 'experimental']
-+			},
-+			'workbench.statusBar.experimental.fontFamily': {
-+				type: 'string',
-+				default: '',
-+				markdownDescription: localize('statusBarFontFamily', "Controls the font family for the status bar."),
-+				'tags': ['accessibility', 'experimental']
-+			},
-+			'workbench.statusBar.experimental.fontSize': {
-+				type: 'number',
-+				default: 12,
-+				minimum: 6,
-+				maximum: 32,
-+				markdownDescription: localize('statusBarFontSize', "Controls the font size in pixels for the status bar."),
-+				'tags': ['accessibility', 'experimental']
-+			},
-+			'workbench.tabs.experimental.fontFamily': {
-+				type: 'string',
-+				default: '',
-+				markdownDescription: localize('tabsFontFamily', "Controls the font family in editor tabs."),
-+				'tags': ['accessibility', 'experimental']
-+			},
-+			'workbench.tabs.experimental.fontSize': {
-+				type: 'number',
-+				default: 13,
-+				minimum: 6,
-+				maximum: 32,
-+				markdownDescription: localize('tabsFontSize', "Controls the font size in pixels for editor tabs."),
-+				'tags': ['accessibility', 'experimental']
-+			},
 +			'workbench.experimental.fontFamily': {
 +				type: 'string',
 +				description: localize('workbench.fontFamily', "Controls the font family in the workbench."),
@@ -2346,41 +2193,10 @@ index c8066248..d7b45b24 100644
  		const aliasing = configurationService.getValue<'default' | 'antialiased' | 'none' | 'auto'>('workbench.fontAliasing');
  		if (this.fontAliasing === aliasing) {
  			return;
-@@ -274,6 +281,68 @@ export class Workbench extends Layout {
+@@ -274,6 +281,37 @@ export class Workbench extends Layout {
  		}
  	}
  
-+	private fontFamily: string | undefined;
-+	private updateFontFamily(configurationService: IConfigurationService) {
-+		let family = configurationService.getValue<string>('workbench.experimental.fontFamily');
-+
-+		if (this.fontFamily === family) {
-+			return;
-+		}
-+
-+		this.fontFamily = family;
-+
-+		if (family) {
-+			this.mainContainer.style.setProperty('--vscode-workbench-font-family', family);
-+		} else {
-+			this.mainContainer.style.removeProperty('--vscode-workbench-font-family');
-+		}
-+	}
-+
-+	private fontSize: number | undefined;
-+	private updateFontSize(configurationService: IConfigurationService) {
-+		const configuredSize = getFontSize(configurationService, 'workbench.experimental.fontSize', 13);
-+
-+		if (this.fontSize === configuredSize) {
-+			return;
-+		}
-+
-+		updateDefaultSize(configuredSize);
-+
-+		this.fontSize = configuredSize;
-+		this.mainContainer.style.setProperty('--vscode-workbench-font-size', `${configuredSize}px`);
-+	}
-+
 +	private fontFamily: string | undefined;
 +	private updateFontFamily(configurationService: IConfigurationService) {
 +		let family = configurationService.getValue<string>('workbench.experimental.fontFamily');

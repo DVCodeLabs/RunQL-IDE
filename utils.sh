@@ -61,8 +61,11 @@ apply_patch() {
   replace "s|!!TUNNEL_APP_NAME!!|${TUNNEL_APP_NAME}|g" "$1"
 
   if ! git apply --ignore-whitespace "$1"; then
-    echo failed to apply patch "$1" >&2
-    exit 1
+    echo "git apply failed for $1, trying patch -p1..." >&2
+    if ! patch -p1 --no-backup-if-mismatch < "$1"; then
+      echo "failed to apply patch $1" >&2
+      exit 1
+    fi
   fi
 
   mv -f $1{.bak,}

@@ -96,7 +96,7 @@ index cace753a..67e11704 100644
 @@ -206,10 +201,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
  				json.checksums = checksums;
  				json.version = version;
- 				json.serverDownloadUrlTemplate = 'https://github.com/!!ASSETS_REPOSITORY!!/releases/download/!!RELEASE_VERSION!!/!!APP_NAME_LC!!-reh-${os}-${arch}-!!RELEASE_VERSION!!.tar.gz';
+ 				json.serverDownloadUrlTemplate = 'https://github.com/DVCodeLabs/RunQL-IDE/releases/download/1.148.0.0/runql-reh-${os}-${arch}-1.148.0.0.tar.gz';
 -				json.copilotVersions = {
 -					runtime: copilotRuntimeVersion,
 -					sdk: getLockedPackageVersion('@microsoft/copilot-sdk'),
@@ -494,3 +494,206 @@ index afc80423..70cbc7c4 100644
  		return [];
  	}
  
+diff --git a/src/vs/platform/agentHost/node/agentHostAutomationCustomizations.ts b/src/vs/platform/agentHost/node/agentHostAutomationCustomizations.ts
+index 96073737..872dff03 100644
+--- a/src/vs/platform/agentHost/node/agentHostAutomationCustomizations.ts
++++ b/src/vs/platform/agentHost/node/agentHostAutomationCustomizations.ts
+@@ -16,7 +16,6 @@ import { toAgentClientUri } from '../common/agentClientUri.js';
+ import { AUTOMATION_ACTIVE_CLIENT_ID, toAgentHostFileUri } from '../common/agentPluginManager.js';
+ import type { AutomationEntry, AutomationSessionTemplate } from '../common/state/protocol/channels-automation/state.js';
+ import { CustomizationLoadStatus, CustomizationType, type AgentSelection, type ClientPluginCustomization, type PluginCustomization, type SessionActiveClient } from '../common/state/sessionState.js';
+-import { toChildCustomizations } from './copilot/copilotPluginConverters.js';
+ 
+ 
+ /** Captures automation plugins as host paths, independently of connected clients and the plugin cache. */
+@@ -74,7 +73,7 @@ export class AgentHostAutomationCustomizations {
+ 					id: ref.id,
+ 					uri: inPlace ? ref.uri : destination.toString(),
+ 					name: ref.name,
+-					children: toChildCustomizations([parsed]),
++					children: [],
+ 					load: { kind: CustomizationLoadStatus.Loaded },
+ 				};
+ 			}
+diff --git a/src/vs/platform/agentHost/node/agentHostBootstrap.ts b/src/vs/platform/agentHost/node/agentHostBootstrap.ts
+index 8bdb0137..9c4e23d8 100644
+--- a/src/vs/platform/agentHost/node/agentHostBootstrap.ts
++++ b/src/vs/platform/agentHost/node/agentHostBootstrap.ts
+@@ -33,7 +33,7 @@ import { registerAgentHostCoreServices, registerAgentHostHostServices } from './
+ import { StrictServiceCollection } from '../../instantiation/common/strictServiceCollection.js';
+ import { IAgentSdkDownloader, type IAgentSdkDownloadProgress } from './agentSdkDownloader.js';
+ import { IByokLmBridgeRegistry, NullByokLmBridgeRegistry } from './byokLmBridgeRegistry.js';
+-import { registerPendingEditContentProvider } from './copilot/pendingEditContentStore.js';
++import { InMemoryFileSystemProvider } from '../../files/common/inMemoryFileSystemProvider.js';
+ import { SessionDataService } from './sessionDataService.js';
+ import { CompatibleAgentHostDatabase } from './compatibleAgentHostDatabase.js';
+ import { IAgentCustomizationSettingsRegistration } from '../common/agentCustomizationSettings.js';
+@@ -119,7 +119,7 @@ export async function createAgentHostRuntime(options: ICreateAgentHostRuntimeOpt
+ 	try {
+ 		const fileService = infrastructure.add(new FileService(logService));
+ 		infrastructure.add(fileService.registerProvider(Schemas.file, infrastructure.add(new DiskFileSystemProvider(logService))));
+-		infrastructure.add(registerPendingEditContentProvider(fileService));
++		infrastructure.add(fileService.registerProvider('pending-edit-content', new InMemoryFileSystemProvider()));
+ 		const orchestratorDatabase = infrastructure.add(new CompatibleAgentHostDatabase(
+ 			joinPath(environmentService.appSettingsHome, 'globalStorage', 'agent-host.db').fsPath,
+ 		));
+diff --git a/src/vs/platform/agentHost/node/agentHostContributions.ts b/src/vs/platform/agentHost/node/agentHostContributions.ts
+index 2f376ba5..7587e241 100644
+--- a/src/vs/platform/agentHost/node/agentHostContributions.ts
++++ b/src/vs/platform/agentHost/node/agentHostContributions.ts
+@@ -25,9 +25,7 @@ import { CodexCompactCompletionProvider } from './codexCompactCommand.js';
+ import { IAgentHostChatContributions } from '../common/agentHostChatContributionsService.js';
+ import { registerBuiltInChatContributions } from './chatContributions/builtInChatContributions.js';
+ import { GitHubPullRequestArtifactIntegration } from './artifactIntegrations/githubPullRequestArtifactIntegration.js';
+-import { AGENT_BUILTIN_CUSTOMIZATION_SCHEME, AGENT_BUILTIN_SKILL_SCHEME } from '../common/agentHostCustomizationUri.js';
+ import { IAgentHostResourceProviders } from './agentHostResourceProviders.js';
+-import { CopilotBuiltinSkillResourceProvider } from './copilot/copilotBuiltinSkills.js';
+ 
+ export function activateAgentHostContributions(accessor: ServicesAccessor, instantiationService: IInstantiationService): DisposableStore {
+ 	const store = new DisposableStore();
+@@ -56,10 +54,6 @@ export function activateAgentHostContributions(accessor: ServicesAccessor, insta
+ 			session => stateManager.getSessionSummary(session)?.provider,
+ 		)));
+ 		store.add(registerBuiltInChatContributions(accessor.get(IAgentHostChatContributions)));
+-		const resources = accessor.get(IAgentHostResourceProviders);
+-		const builtinSkills = new CopilotBuiltinSkillResourceProvider();
+-		store.add(resources.registerProvider(AGENT_BUILTIN_SKILL_SCHEME, builtinSkills));
+-		store.add(resources.registerProvider(AGENT_BUILTIN_CUSTOMIZATION_SCHEME, builtinSkills));
+ 		return store;
+ 	} catch (error) {
+ 		store.dispose();
+diff --git a/src/vs/platform/agentHost/node/agentHostServices.ts b/src/vs/platform/agentHost/node/agentHostServices.ts
+index b9910952..9326ca19 100644
+--- a/src/vs/platform/agentHost/node/agentHostServices.ts
++++ b/src/vs/platform/agentHost/node/agentHostServices.ts
+@@ -33,17 +33,12 @@ import { IWorkspaceSandboxPathService, WorkspaceSandboxPathService } from './wor
+ import { IAgentHostReviewService } from '../common/agentHostReviewService.js';
+ import { IAgentHostSubscriptionService } from '../common/agentHostSubscriptionService.js';
+ import { CopilotApiService, ICopilotApiService } from './shared/copilotApiService.js';
+-import { CopilotAccountService, ICopilotAccountService } from './copilot/copilotAccountService.js';
+ import { AgentHostUtilityModelService, IAgentHostUtilityModelService } from './agentHostUtilityModelService.js';
+ import { AgentHostFileMonitorService, IAgentHostFileMonitorService } from './agentHostFileMonitorService.js';
+ import { AgentHostGitService } from './agentHostGitService.js';
+ import { AgentPluginManager } from './agentPluginManager.js';
+ import { AgentSdkDownloader, IAgentSdkDownloader } from './agentSdkDownloader.js';
+ import { IByokLmBridgeRegistry } from './byokLmBridgeRegistry.js';
+-import { ClaudeAgentSdkService, IClaudeAgentSdkService } from './claude/claudeAgentSdkService.js';
+-import { ClaudeProxyService, IClaudeProxyService } from './claude/claudeProxyService.js';
+-import { ByokLmProxyService, IByokLmProxyService, NullByokLmProxyService } from './copilot/byokLmProxyService.js';
+-import { ILocalModelSetupService, LocalModelSetupService, NullLocalModelSetupService } from './copilot/localModelBridge/localModelSetupService.js';
+ import { CodexProxyService, ICodexProxyService } from './codex/codexProxyService.js';
+ import { NodeWorkerDiffComputeService } from './diffComputeService.js';
+ import { NetworkDiagnosticsService, INetworkDiagnosticsService } from './networkDiagnosticsService.js';
+@@ -167,23 +162,12 @@ export interface IAgentHostHostServiceInputs {
+ 
+ export function registerAgentHostHostServices(services: ServiceCollection, inputs: IAgentHostHostServiceInputs): void {
+ 	services.set(ICopilotHomeService, new SyncDescriptor(CopilotHomeService));
+-	services.set(ICopilotAccountService, new SyncDescriptor(CopilotAccountService));
+ 	services.set(IDevContainerAgentHostMainService, new SyncDescriptor(RemoteDevContainerAgentHostService));
+ 	services.set(ISandboxHelperService, new SyncDescriptor(SandboxHelperService));
+ 	services.set(IAgentHostGitService, new SyncDescriptor(AgentHostGitService));
+ 	services.set(IAgentPluginManager, new SyncDescriptor(AgentPluginManager, [inputs.userDataPath]));
+ 	services.set(IAgentSdkDownloader, new SyncDescriptor(AgentSdkDownloader));
+-	services.set(IClaudeAgentSdkService, new SyncDescriptor(ClaudeAgentSdkService));
+-	services.set(IClaudeProxyService, new SyncDescriptor(ClaudeProxyService));
+ 	services.set(ICodexProxyService, new SyncDescriptor(CodexProxyService, [undefined]));
+ 	services.set(IAgentHostOTelService, new SyncDescriptor(AgentHostOTelService, [{ fetchFn: inputs.fetchFn }]));
+ 	services.set(IAgentHostUtilityModelService, new SyncDescriptor(AgentHostUtilityModelService, [inputs.byok.kind === 'renderer']));
+-	services.set(
+-		IByokLmProxyService,
+-		inputs.byok.kind === 'renderer' ? new SyncDescriptor(ByokLmProxyService) : new NullByokLmProxyService(),
+-	);
+-	services.set(
+-		ILocalModelSetupService,
+-		inputs.localModel?.kind === 'localUtilityProcess' ? new SyncDescriptor(LocalModelSetupService) : new NullLocalModelSetupService(),
+-	);
+ }
+diff --git a/src/vs/platform/agentHost/node/agentServiceComposition.ts b/src/vs/platform/agentHost/node/agentServiceComposition.ts
+index 78c481c4..903ac3e0 100644
+--- a/src/vs/platform/agentHost/node/agentServiceComposition.ts
++++ b/src/vs/platform/agentHost/node/agentServiceComposition.ts
+@@ -20,7 +20,7 @@ import { IAgentHostReviewService } from '../common/agentHostReviewService.js';
+ import { AgentHostLaunchKind } from '../common/agentHostTelemetry.js';
+ import { AgentHostAgentOrchestrationLimitsConfigKey, platformRootSchema, AgentHostArtifactIntegrationsConfigKey } from '../common/agentHostSchema.js';
+ import { AH_META_AUTO_ARCHIVED_AT_DB_KEY, ResponsePartKind } from '../common/state/sessionState.js';
+-import { CLAUDE_AGENT_PROVIDER_ID, CODEX_AGENT_PROVIDER_ID, type AgentProvider, type IAgent } from '../common/agent.js';
++import { CODEX_AGENT_PROVIDER_ID, type AgentProvider, type IAgent } from '../common/agent.js';
+ import { IAgentHostSessionStateStore } from '../common/agentHostSessionStateStore.js';
+ import { toAgentSystemNotificationMeta } from '../common/meta/agentSystemNotificationMeta.js';
+ import { ISessionDataService } from '../common/sessionDataService.js';
+@@ -34,7 +34,6 @@ import { IAgentHostDatabase } from './agentHostDatabase.js';
+ import { AgentHostLocalTurns } from './agentHostLocalTurns.js';
+ import { AgentHostSavedChatService, type IAgentHostSavedChatReader } from './agentHostSavedChatService.js';
+ import { AgentHostWorktreeCoOwnership } from './agentHostWorktreeCoOwnership.js';
+-import { ClaudeSavedChatReader } from './claude/claudeSavedChatReader.js';
+ import { CodexSavedChatReader } from './codex/codexSavedChatReader.js';
+ import { AgentHostLocalCommands, IAgentHostLocalCommands } from './localCommands/localChatCommand.js';
+ import { AgentHostStateManager } from './agentHostStateManager.js';
+@@ -158,7 +157,6 @@ export function createAgentServiceComposition(
+ 			authenticationService,
+ 			orchestratorDatabase,
+ 			savedChats: new AgentHostSavedChatService(new Map<AgentProvider, IAgentHostSavedChatReader>([
+-				[CLAUDE_AGENT_PROVIDER_ID, instantiationService.createInstance(ClaudeSavedChatReader)],
+ 				[CODEX_AGENT_PROVIDER_ID, instantiationService.createInstance(CodexSavedChatReader)],
+ 			]), orchestratorDatabase, sessionDataService, sessionStateStore, logService),
+ 			peerChatStore,
+diff --git a/src/vs/platform/agentHost/node/localModelSetupChannel.ts b/src/vs/platform/agentHost/node/localModelSetupChannel.ts
+index bef19746..e6873054 100644
+--- a/src/vs/platform/agentHost/node/localModelSetupChannel.ts
++++ b/src/vs/platform/agentHost/node/localModelSetupChannel.ts
+@@ -4,13 +4,29 @@
+  *--------------------------------------------------------------------------------------------*/
+ 
+ import { RunOnceScheduler, Sequencer } from '../../../base/common/async.js';
+-import { CancellationTokenSource } from '../../../base/common/cancellation.js';
+-import { Disposable, toDisposable } from '../../../base/common/lifecycle.js';
+-import { autorun } from '../../../base/common/observable.js';
++import { CancellationToken, CancellationTokenSource } from '../../../base/common/cancellation.js';
++import { Disposable, type IDisposable, toDisposable } from '../../../base/common/lifecycle.js';
++import { type IObservable, autorun } from '../../../base/common/observable.js';
+ import { ILogService } from '../../log/common/log.js';
+ import { isLocalModelRequest, LOCAL_MODEL_REQUEST_KEY, LOCAL_MODEL_STATUS_KEY, type ILocalModelRequest, type ILocalModelStatusV1 } from '../common/localModel.js';
+ import { IAgentConfigurationService } from './agentConfigurationService.js';
+-import type { ILocalModelProvider } from './copilot/localModelBridge/localModelProvider.js';
++
++interface ILocalModelProvider extends IDisposable {
++	readonly status: IObservable<ILocalModelStatusV1>;
++	cancel(operationId: string): void;
++	pause(operationId: string): void;
++	refreshCatalog(): Promise<void>;
++	setUp(familyId: string, consent: boolean, token: CancellationToken): Promise<void>;
++	update(familyId: string, consent: boolean, token: CancellationToken): Promise<void>;
++	remove(familyId: string): Promise<void>;
++	makeActive(familyId: string): Promise<void>;
++	setContextSize(familyId: string, contextTokens: number): Promise<void>;
++	resume(operationId: string): Promise<void>;
++	retry(operationId: string): Promise<void>;
++	start(): Promise<void>;
++	stop(options: { stopNow: boolean }): Promise<void>;
++	stopPrevious(): Promise<void>;
++}
+ 
+ /** Minimum interval between status publications that only move byte counters. */
+ export const LOCAL_MODEL_STATUS_PROGRESS_PUBLISH_INTERVAL_MS = 1000;
+diff --git a/src/vs/platform/agentHost/node/protocolServerHandler.ts b/src/vs/platform/agentHost/node/protocolServerHandler.ts
+index 20e498be..dfce15b5 100644
+--- a/src/vs/platform/agentHost/node/protocolServerHandler.ts
++++ b/src/vs/platform/agentHost/node/protocolServerHandler.ts
+@@ -17,7 +17,6 @@ import { lstat, realpath, stat } from 'fs/promises';
+ import { parseSessionDbUri } from '../common/sessionDbUri.js';
+ import { parsePendingEditContentUri } from '../common/pendingEditContentUri.js';
+ import { parseGitBlobUri } from './gitDiffContent.js';
+-import { getCopilotBuiltinSkillSource } from './copilot/copilotBuiltinSkills.js';
+ import { resolveBranchChangesetScopeForOwner } from './agentHostBranchChangesetScope.js';
+ import { basename, dirname, relative, isAbsolute, resolve, sep } from '../../../base/common/path.js';
+ import { Schemas } from '../../../base/common/network.js';
+@@ -3279,9 +3278,6 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
+ 		for (const field of fields) {
+ 			const value = isParamsObject(params) ? params[field] ?? (field === 'cwd' ? this._config.defaultDirectory : undefined) : undefined;
+ 			const readOnly = configProbe || ['resourceRead', 'resourceList', 'resourceResolve', 'createResourceWatch'].includes(method) || (method === 'resourceCopy' && field === 'source') || (method === 'resourceRequest' && isParamsObject(params) && params.write !== true);
+-			if (method === 'resourceRead' && typeof value === 'string' && getCopilotBuiltinSkillSource(URI.parse(value, true)) !== undefined) {
+-				continue;
+-			}
+ 			if (typeof value !== 'string' || (!await this._isGrantedRelayResource(value, readOnly) && !await this._isPublishedPlanResource(value, method, readOnly))) {
+ 				throw new ProtocolError(AhpErrorCodes.PermissionDenied, 'Resource is outside the host workspace grants');
+ 			}

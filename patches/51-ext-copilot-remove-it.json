@@ -2,7 +2,9 @@
   {
     "action": "remove",
     "paths": [
-      "extensions/copilot"
+      "extensions/copilot",
+      "src/vs/platform/agentHost/node/copilot",
+      "src/vs/platform/agentHost/node/claude"
     ]
   }
 ]

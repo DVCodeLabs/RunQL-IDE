@@ -2,7 +2,34 @@ diff --git a/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStart
 index 52ed6c11..6ed3843f 100644
 --- a/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.ts
 +++ b/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.ts
-@@ -979,11 +979,11 @@ export class GettingStartedPage extends EditorPane {
+@@ -85,4 +85,11 @@ import { ScrollbarVisibility } from '../../../../base/common/scrollable.js';
+ export const allWalkthroughsHiddenContext = new RawContextKey<boolean>('allWalkthroughsHidden', false);
+ export const inWelcomeContext = new RawContextKey<boolean>('inWelcome', false);
+ 
++interface AnnouncementEntry {
++	title: string;
++	url: string;
++}
++
++const BUILTIN_ANNOUNCEMENTS: AnnouncementEntry[] = [];
++
+ export interface IWelcomePageStartEntry {
+@@ -165,5 +172,7 @@ export class GettingStartedPage extends EditorPane {
+ 	private readonly recentlyOpenedList = this._register(new MutableDisposable<GettingStartedIndexList<RecentEntry>>());
+ 	private readonly startList = this._register(new MutableDisposable<GettingStartedIndexList<IWelcomePageStartEntry>>());
+ 	private readonly gettingStartedList = this._register(new MutableDisposable<GettingStartedIndexList<IResolvedWalkthrough>>());
++	private announcementList: GettingStartedIndexList<AnnouncementEntry> | undefined;
++	private announcementData: AnnouncementEntry[] | undefined;
+ 
+ 	private stepsSlide!: HTMLElement;
+@@ -950,5 +959,6 @@ export class GettingStartedPage extends EditorPane {
+ 		const startList = this.buildStartList();
+ 		const recentList = this.buildRecentlyOpenedList();
+ 		const gettingStartedList = this.buildGettingStartedWalkthroughsList();
++		const announcementList = await this.buildAnnouncementList();
+ 
+ 		const footerChildren: HTMLElement[] = [];
+@@ -979,11 +989,11 @@ export class GettingStartedPage extends EditorPane {
  		const layoutLists = () => {
  			if (gettingStartedList.itemCount) {
  				this.container.classList.remove('noWalkthroughs');
@@ -16,7 +43,7 @@ index 52ed6c11..6ed3843f 100644
  			}
  			setTimeout(() => this.categoriesPageScrollbar?.scanDomNode(), 50);
  			layoutRecentList();
-@@ -1182,6 +1182,59 @@ export class GettingStartedPage extends EditorPane {
+@@ -1182,6 +1192,59 @@ export class GettingStartedPage extends EditorPane {
  		}).catch(onUnexpectedError);
  	}
  

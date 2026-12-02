@@ -160,10 +160,210 @@ for file in ../patches/*.json; do
   fi
 done
 
+# Remove copilot/claude test files and build artifacts that would fail
+# to compile after the source directories are removed by JSON actions.
+# Named copilot/claude files:
+find src/vs/platform/agentHost/test -name 'copilot*' -delete 2>/dev/null || true
+find src/vs/platform/agentHost/test -name 'claude*' -delete 2>/dev/null || true
+# Directories that are entirely copilot/claude:
+rm -rf src/vs/platform/agentHost/test/node/claude 2>/dev/null || true
+rm -rf src/vs/platform/agentHost/test/node/providerIntegration 2>/dev/null || true
+rm -rf src/vs/platform/agentHost/test/node/localModelBridge 2>/dev/null || true
+rm -rf src/vs/platform/agentHost/test/node/e2e 2>/dev/null || true
+# Non-copilot-named files that import from the removed directories:
+grep -rl "from '.*[/]copilot[/]\|from '.*[/]claude[/]\|from '\./copilotTestEvents" src/vs/platform/agentHost/test/ 2>/dev/null | xargs rm -f 2>/dev/null || true
+# Build script that references copilot SDK internals:
+rm -f build/lib/copilot.ts 2>/dev/null || true
+# Remove copilot workspace entries (directories were removed by JSON actions)
+# and allow @vscodium native package builds:
+sed -i.bak -e '/extensions\/copilot/d' -e 's/strictDepBuilds: true/strictDepBuilds: false/' pnpm-workspace.yaml
+rm -f pnpm-workspace.yaml.bak
+
 for file in ../patches/*.patch; do
   if [[ -f "${file}" ]]; then
     apply_patch "${file}"
   fi
+done
+
+# Font patch fixup: git apply cannot match a hunk deep in editorTabsControl.ts
+# (identical context bytes, unknown git apply bug), so we insert it via sed.
+TAB=$'\t'
+sed -i.bak "/protected readonly treeItemsTransfer = LocalSelectionTransfer.getInstance<DraggedTreeItemsIdentifier>();/a\\
+${TAB}protected configurationService!: IConfigurationService;" \
+  src/vs/workbench/browser/parts/editor/editorTabsControl.ts
+rm -f src/vs/workbench/browser/parts/editor/editorTabsControl.ts.bak
+
+# Font patch fixup: some import hunks fail to apply due to context drift in 1.148.0.
+# Insert missing FONT imports after the copyright header (line 5 = blank after header).
+add_font_import() {
+  local fpath="$1" fimport="$2"
+  if [ -f "$fpath" ] && ! grep -q "import.*FONT.*from.*font.js" "$fpath"; then
+    sed -i.bak "5a\\
+${fimport}" "$fpath"
+    rm -f "${fpath}.bak"
+  fi
+}
+add_font_import "src/vs/workbench/browser/parts/activitybar/activitybarPart.ts" \
+  "import { FONT, getFontSize, updateActivityBarSize } from '../../../../base/common/font.js';"
+add_font_import "src/vs/workbench/browser/parts/statusbar/statusbarPart.ts" \
+  "import { FONT, getFontSize, updateStatusBarSize } from '../../../../base/common/font.js';"
+add_font_import "src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatReferencesContentPart.ts" \
+  "import { FONT } from '../../../../../../base/common/font.js';"
+add_font_import "src/vs/workbench/contrib/extensions/browser/extensionsViewlet.ts" \
+  "import { FONT } from '../../../../base/common/font.js';"
+add_font_import "src/vs/workbench/contrib/scm/browser/scmViewPane.ts" \
+  "import { FONT } from '../../../../base/common/font.js';"
+
+# timelinePane.ts: the font patch removes `const ItemHeight = 22` and replaces
+# one usage with FONT.sidebarSize22, but misses a second usage added in 1.148.0.
+sed -i.bak 's/\/ ItemHeight)/\/ FONT.sidebarSize22)/' \
+  src/vs/workbench/contrib/timeline/browser/timelinePane.ts
+rm -f src/vs/workbench/contrib/timeline/browser/timelinePane.ts.bak
+
+# Announcements patch fixup: GettingStartedIndexList<T> requires T.id in 1.148.0.
+sed -i.bak '/^interface AnnouncementEntry {/,/^}/{
+  /title: string;/i\
+'"${TAB}"'id: string;
+}' src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.ts
+rm -f src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.ts.bak
+# Generate id for fetched announcements:
+sed -i.bak "s/await res.json() as AnnouncementEntry\[\]/((await res.json()) as Array<{title: string; url: string}>).map((a, i) => ({...a, id: \`announcement-\${i}\`}))/" \
+  src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.ts
+rm -f src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.ts.bak
+
+# Remove unused FONT imports added by font patch to files with no FONT usage:
+sed -i.bak "/import { FONT } from '\.\.\/\.\.\/\.\.\/common\/font\.js';/d" \
+  src/vs/base/browser/ui/splitview/paneview.ts
+rm -f src/vs/base/browser/ui/splitview/paneview.ts.bak
+sed -i.bak "/import { FONT } from '\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/base\/common\/font\.js';/d" \
+  src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatChangesSummaryPart.ts
+rm -f src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatChangesSummaryPart.ts.bak
+
+# server-main.ts: remove copilot certificate CLI import and usage (module was deleted):
+sed -i.bak '/copilotSandboxCertificateCli/d' src/server-main.ts
+rm -f src/server-main.ts.bak
+sed -i.bak '/runAgentHostCertificateCommand/d' src/server-main.ts
+rm -f src/server-main.ts.bak
+
+# sessions/filesView.ts: ExplorerDelegate changed from ITEM_HEIGHT to getHeight():
+sed -i.bak 's/ExplorerDelegate\.ITEM_HEIGHT/ExplorerDelegate.getHeight()/' \
+  src/vs/sessions/contrib/files/browser/filesView.ts
+rm -f src/vs/sessions/contrib/files/browser/filesView.ts.bak
+
+# agentHostAutomationCustomizations.ts: unused `parsed` variable after copilot removal:
+sed -i.bak 's/const parsed = await parsePlugin/await parsePlugin/' \
+  src/vs/platform/agentHost/node/agentHostAutomationCustomizations.ts
+rm -f src/vs/platform/agentHost/node/agentHostAutomationCustomizations.ts.bak
+
+# agentHostBootstrap.ts: fix import casing (FileSystem → Filesystem) for Linux:
+sed -i.bak 's/inMemoryFileSystemProvider\.js/inMemoryFilesystemProvider.js/' \
+  src/vs/platform/agentHost/node/agentHostBootstrap.ts
+rm -f src/vs/platform/agentHost/node/agentHostBootstrap.ts.bak
+
+# agentHostContributions.ts: remove unused IAgentHostResourceProviders import:
+sed -i.bak "/import { IAgentHostResourceProviders } from '.\/agentHostResourceProviders\.js';/d" \
+  src/vs/platform/agentHost/node/agentHostContributions.ts
+rm -f src/vs/platform/agentHost/node/agentHostContributions.ts.bak
+
+# localModelSetupChannel.ts: consent is ILocalModelConsent|undefined, not boolean:
+sed -i.bak 's/this._provider.setUp(familyId, consent,/this._provider.setUp(familyId, !!consent,/' \
+  src/vs/platform/agentHost/node/localModelSetupChannel.ts
+rm -f src/vs/platform/agentHost/node/localModelSetupChannel.ts.bak
+sed -i.bak 's/this._provider.update(familyId, consent,/this._provider.update(familyId, !!consent,/' \
+  src/vs/platform/agentHost/node/localModelSetupChannel.ts
+rm -f src/vs/platform/agentHost/node/localModelSetupChannel.ts.bak
+
+# extensions/github/src/commands.ts: patch removed openOnGitHub registration but kept body:
+TAB1=$'\t'
+sed -i.bak "/getCommitLink(url, historyItemId)/i\\
+${TAB1}disposables.add(vscode.commands.registerCommand('github.openOnGitHub', async (url: string, historyItemId: string) => {" \
+  extensions/github/src/commands.ts
+rm -f extensions/github/src/commands.ts.bak
+
+# terminal-suggest: create codium/codium-insiders completion specs referenced by patch:
+cat > extensions/terminal-suggest/src/completions/codium.ts << 'CODIUM_EOF'
+import code, { commonOptions, extensionManagementOptions, troubleshootingOptions } from './code';
+
+const codiumCompletionSpec: Fig.Spec = {
+	...code,
+	name: 'codium',
+	description: 'VSCodium',
+	options: [
+		...commonOptions,
+		...extensionManagementOptions('codium'),
+		...troubleshootingOptions('codium'),
+	],
+};
+
+export default codiumCompletionSpec;
+CODIUM_EOF
+
+cat > extensions/terminal-suggest/src/completions/codium-insiders.ts << 'CODIUM_EOF'
+import code, { commonOptions, extensionManagementOptions, troubleshootingOptions } from './code';
+
+const codiumInsidersCompletionSpec: Fig.Spec = {
+	...code,
+	name: 'codium-insiders',
+	description: 'VSCodium Insiders',
+	options: [
+		...commonOptions,
+		...extensionManagementOptions('codium-insiders'),
+		...troubleshootingOptions('codium-insiders'),
+	],
+};
+
+export default codiumInsidersCompletionSpec;
+CODIUM_EOF
+
+# gallery test files: our settings-gallery patch adds required itemUrl property:
+for _gtest in \
+  src/vs/platform/extensionManagement/test/common/extensionGalleryService.test.ts \
+  src/vs/workbench/services/extensionManagement/test/electron-browser/extensionGalleryAccountService.test.ts \
+  src/vs/workbench/services/extensionManagement/test/electron-browser/extensionGalleryManifestService.test.ts; do
+  if [ -f "$_gtest" ]; then
+    sed -i.bak "/nlsBaseUrl: ''/a\\
+$(printf '\t\t\t\t\t')itemUrl: ''," "$_gtest"
+    rm -f "${_gtest}.bak"
+  fi
+done
+
+# runql-client: strip dependencies from package.json (node_modules ships pre-built):
+if [ -f extensions/runql-client/package.json ]; then
+  node -e "
+    const p = require('./extensions/runql-client/package.json');
+    delete p.dependencies;
+    delete p.optionalDependencies;
+    require('fs').writeFileSync('./extensions/runql-client/package.json', JSON.stringify(p, null, 2) + '\n');
+  "
+fi
+
+# gulpfile.vscode.ts: patch 52 introduced gulp.task() calls but facade lacks .task():
+sed -i.bak 's/gulp\.task(/task.task(/' build/gulpfile.vscode.ts
+rm -f build/gulpfile.vscode.ts.bak
+
+# agentHostServerMain.ts: remove mock agent block (mockAgent.ts was deleted):
+TAB2=$'\t'
+sed -i.bak "/options\.enableMockAgent/,/^${TAB2}}$/d" \
+  src/vs/platform/agentHost/node/agentHostServerMain.ts
+rm -f src/vs/platform/agentHost/node/agentHostServerMain.ts.bak
+
+# Cascade cleanup: remove agentHost test files whose imports reference deleted modules.
+# Runs after patches so it catches files modified by patch 52 that still have broken imports.
+for _pass in 1 2 3; do
+  _deleted=0
+  while IFS= read -r _f; do
+    _fdir=$(dirname "$_f")
+    while IFS= read -r _rel; do
+      _target=$(cd "$_fdir" && realpath -m "${_rel%.js}.ts" 2>/dev/null)
+      if [ -n "$_target" ] && [ ! -f "$_target" ]; then
+        rm -f "$_f"
+        _deleted=$((_deleted + 1))
+        break
+      fi
+    done < <(grep -oP "from '(\.\./|\./)[^']+" "$_f" 2>/dev/null | sed "s/^from '//")
+  done < <(find src/vs/platform/agentHost/test/ -name '*.ts' 2>/dev/null)
+  [ "$_deleted" -eq 0 ] && break
+  echo "Cascade pass $_pass: removed $_deleted test files with broken imports"
 done
 
 if [[ "${VSCODE_QUALITY}" == "insider" ]]; then
@@ -223,16 +423,16 @@ export pnpm_config_frozen_lockfile=false
 
 for i in {1..5}; do # try 5 times
   if [[ "${CI_BUILD}" != "no" && "${OS_NAME}" == "osx" ]]; then
-    CXX=clang++ npm install && break
+    CXX=clang++ pnpm install --no-frozen-lockfile && break
   else
-    npm install && break
+    pnpm install --no-frozen-lockfile && break
   fi
 
   if [[ $i == 5 ]]; then
-    echo "Npm install failed too many times" >&2
+    echo "pnpm install failed too many times" >&2
     exit 1
   fi
-  echo "Npm install failed $i, trying again..."
+  echo "pnpm install failed $i, trying again..."
 
   sleep $(( 15 * (i + 1)))
 done
@@ -247,7 +447,7 @@ if [[ -d "stubs/microsoft-copilot-sdk" ]]; then
   mkdir -p "node_modules/@microsoft/copilot-sdk"
   cp stubs/microsoft-copilot-sdk/* "node_modules/@microsoft/copilot-sdk/"
 fi
-if [[ -d "stubs/vscode-policy-watcher" ]] && [[ ! -f "node_modules/@vscode/policy-watcher/index.js" ]]; then
+if [[ -d "stubs/vscode-policy-watcher" ]]; then
   mkdir -p "node_modules/@vscode/policy-watcher"
   cp stubs/vscode-policy-watcher/* "node_modules/@vscode/policy-watcher/"
 fi

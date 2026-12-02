@@ -181,8 +181,21 @@ index 611a252e..88901d42 100644
 +import { AvailableForDownload, IQuitAndInstallOptions, IUpdate, State, StateType, UpdateType } from '../common/update.js';
  import { IMeteredConnectionService } from '../../meteredConnection/common/meteredConnection.js';
  import { AbstractUpdateService, createUpdateURL, getUpdateRequestHeaders, IUpdateURLOptions, UpdateErrorClassification } from './abstractUpdateService.js';
-
-@@ -105,15 +105,3 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
+ 
+@@ -53,5 +53,3 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
+ export class DarwinUpdateService extends AbstractUpdateService implements IRelaunchHandler {
+ 
+-	private earlyStagingDefault: boolean | undefined;
+-
+ 	@memoize protected get host(): IDarwinUpdateHost { return createElectronHost(); }
+@@ -98,22 +96,5 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
+ 	}
+ 
+-	override async setEarlyStagingDefault(enabled: boolean): Promise<void> {
+-		this.logService.trace('update#setEarlyStagingDefault', { enabled });
+-		this.earlyStagingDefault = enabled;
+-	}
+-
 -	private isEarlyStagingEnabled(): boolean {
 -		const { policyValue, userValue, defaultValue } = this.configurationService.inspect<boolean>(ENABLE_EARLY_STAGING_SETTING);
 -		if (typeof policyValue === 'boolean') {
@@ -198,7 +211,7 @@ index 611a252e..88901d42 100644
  	private onCheckingForUpdate(): void {
  		this.logService.trace('update#onCheckingForUpdate - Electron autoUpdater is checking for updates');
  	}
-@@ -132,25 +120,8 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
+@@ -132,25 +113,8 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
  		this.setState(State.Idle(UpdateType.Archive, message));
  	}
  
@@ -226,10 +239,10 @@ index 611a252e..88901d42 100644
  	}
  
  	protected doCheckForUpdates(explicit: boolean, pendingCommit?: string): void {
-@@ -169,15 +152,43 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
+@@ -169,15 +145,43 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
  			return;
  		}
-
+ 
 -		// When connection is metered and this is not an explicit check, avoid electron call as to not to trigger auto-download.
 +		this.logService.info('update#doCheckForUpdates', { url, explicit, background });
 +
@@ -239,7 +252,7 @@ index 611a252e..88901d42 100644
  			this.checkForUpdateNoDownload(url);
  			return;
  		}
-
+ 
 -		this.logService.trace('update#doCheckForUpdates - using Electron autoUpdater', { url, explicit, background });
 -		this.host.checkForUpdates();
 +		this._isLatestVersion(url, explicit)
@@ -273,7 +286,7 @@ index 611a252e..88901d42 100644
  	}
  
  	/**
-@@ -190,7 +201,7 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
+@@ -190,7 +194,7 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
  		this.logService.trace('update#checkForUpdateNoDownload - checking update server', { url, headers });
  
  		try {
@@ -321,14 +334,14 @@ index dbb08664..53904dab 100644
 @@ -43,33 +42,45 @@ export class LinuxUpdateService extends AbstractUpdateService {
  			return;
  		}
-
+ 
 +		this.setState(State.CheckingForUpdates(explicit));
 +
  		const internalOrg = this.getInternalOrg();
  		const background = !explicit && !internalOrg;
  		const url = this.buildUpdateFeedUrl(this.quality, this.productService.commit!, { background, internalOrg });
 -		this.setState(State.CheckingForUpdates(explicit));
-
+ 
 -		this.requestService.request({ url, callSite: 'updateService.linux.checkForUpdates' }, CancellationToken.None)
 -			.then<IUpdate | null>(asJson)
 -			.then(update => {
@@ -347,7 +360,7 @@ index dbb08664..53904dab 100644
 +
 +					return Promise.resolve(null);
  				}
-
+ 
 -				if (!update || !update.url || !update.version || !update.productVersion) {
 +				if(result.latest) {
  					this.setState(State.Idle(UpdateType.Archive, undefined, explicit || undefined));
@@ -365,7 +378,7 @@ index dbb08664..53904dab 100644
  				if (this.state.type !== StateType.CheckingForUpdates) {
  					return;
  				}
-
+ 
 -				this.logService.error(err);
 +				this.logService.error(error);
 +

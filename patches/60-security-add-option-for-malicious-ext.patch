@@ -3,7 +3,7 @@ index 5974768..876f779 100644
 --- a/src/vs/platform/extensionManagement/common/extensionGalleryService.ts
 +++ b/src/vs/platform/extensionManagement/common/extensionGalleryService.ts
 @@ -2002,2 +2002,8 @@ export abstract class AbstractExtensionGalleryService implements IExtensionGalle
-
+ 
 +		const excludeUnsafes = this.configurationService.getValue('extensions.excludeUnsafes') ?? true;
 +
 +		if (!excludeUnsafes) {

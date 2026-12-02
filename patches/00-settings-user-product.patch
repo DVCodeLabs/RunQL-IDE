@@ -5,7 +5,7 @@ index e212ffaf..743c83c2 100644
 @@ -239,6 +239,14 @@ async function startup(codeCachePath: string | undefined, nlsConfig: INLSConfigu
  	process.env['VSCODE_NLS_CONFIG'] = JSON.stringify(nlsConfig);
  	process.env['VSCODE_CODE_CACHE_PATH'] = codeCachePath || '';
-
+ 
 +	// Load user product.json overrides
 +	try {
 +		const userProductPath = path.join(userDataPath, 'product.json');
@@ -28,16 +28,16 @@ index ab169bd8..2155f5c1 100644
 +
 +	var _VSCODE_USER_PRODUCT_JSON: Record<string, any>;
  }
-
+ 
  // fake export to make global work
 diff --git a/src/vs/platform/product/common/product.ts b/src/vs/platform/product/common/product.ts
 index a5dc633f..01c5d465 100644
 --- a/src/vs/platform/product/common/product.ts
 +++ b/src/vs/platform/product/common/product.ts
-@@ -40,6 +40,29 @@ else if (globalThis._VSCODE_PRODUCT_JSON && globalThis._VSCODE_PACKAGE_JSON) {
+@@ -40,5 +40,28 @@ else if (globalThis._VSCODE_PRODUCT_JSON && globalThis._VSCODE_PACKAGE_JSON) {
  	product = globalThis._VSCODE_PRODUCT_JSON as unknown as IProductConfiguration;
  	const packageConfiguration = globalThis._VSCODE_PACKAGE_JSON as unknown as IPackageConfiguration;
-
+ 
 +	// Merge user-customized product.json
 +	try {
 +		const merge = (...objects: any[]) =>
@@ -61,6 +61,5 @@ index a5dc633f..01c5d465 100644
 +	} catch (ex) {
 +	}
 +
- 	const { serviceUrl, controlUrl, itemUrl, latestUrlTemplate, extensionUrlTemplate, resourceUrlTemplate } = product.extensionsGallery || {};
-
- 	Object.assign(product, {
+ 	// Running out of sources
+ 	if (env['VSCODE_DEV']) {
