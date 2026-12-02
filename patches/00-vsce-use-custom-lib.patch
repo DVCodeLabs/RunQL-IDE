@@ -63,7 +63,7 @@ index 8368e2a6..6d8bd53d 100644
      "@types/xml2js": "0.0.33",
      "@vscode/iconv-lite-umd": "0.7.1",
 -    "@vscode/vsce": "4.1.1",
-+    "@vscodium/vsce": "4.1.1-258428",
++    "@vscodium/vsce": "3.6.1-258428",
      "ansi-colors": "^3.2.3",
      "debug": "^4.3.2",
      "esbuild": "0.27.2",
