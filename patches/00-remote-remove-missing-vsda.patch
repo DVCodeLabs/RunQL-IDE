@@ -110,14 +110,14 @@ index 269cc38..a53fca9 100644
  import { performance } from 'perf_hooks';
  import * as url from 'url';
  import * as util from 'util';
-@@ -40,7 +39,6 @@ import { getRemoteResourceResponseHeaders } from './remoteResourceResponse.js';
+@@ -40,5 +39,4 @@ import { getRemoteResourceResponseHeaders } from './remoteResourceResponse.js';
  import { setupServerServices, SocketServer } from './serverServices.js';
  import { CacheControl, serveError, serveFile, WebClientServer } from './webClientServer.js';
 -const require = createRequire(import.meta.url);
-
+ 
  function parseRequestUrl(requestUrl: string): URL | undefined {
 @@ -710,14 +708,3 @@ export async function createServer(address: string | net.AddressInfo | null, arg
-
+ 
 -	const vsdaMod = instantiationService.invokeFunction((accessor) => {
 -		const logService = accessor.get(ILogService);
 -		const hasVSDA = fs.existsSync(join(FileAccess.asFileUri('').fsPath, '../node_modules/vsda'));
@@ -131,4 +131,4 @@ index 269cc38..a53fca9 100644
 -		return null;
 -	});
 +	const vsdaMod = instantiationService.invokeFunction(() => null);
-
+ 
