@@ -1,7 +1,14 @@
+> **This repository is no longer actively developed.** RunQL is now focused entirely on the VS Code and VSCodium-based extension, which works in VS Code, VSCodium, Cursor, and other compatible editors.
+>
+> - **Extension source:** [github.com/DVCodeLabs/RunQL](https://github.com/DVCodeLabs/RunQL)
+> - **Product website:** [runql.com](https://runql.com)
+
+---
+
 <div align="center">
   <br />
   <img src="./icons/stable/runql-ide.svg" alt="RunQL Logo" width="200" />
-  <h1>RunQL</h1>
+  <h1>RunQL IDE (Archived)</h1>
   <h3>The open source SQL editor built for data work with AI</h3>
 </div>
 
