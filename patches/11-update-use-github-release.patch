@@ -169,7 +169,7 @@ diff --git a/src/vs/platform/update/electron-main/updateService.darwin.ts b/src/
 index 611a252e..88901d42 100644
 --- a/src/vs/platform/update/electron-main/updateService.darwin.ts
 +++ b/src/vs/platform/update/electron-main/updateService.darwin.ts
-@@ -13,7 +13,7 @@ import { IEnvironmentMainService } from '../../environment/electron-main/environ
+@@ -13,10 +13,10 @@ import { IEnvironmentMainService } from '../../environment/electron-main/environ
  import { ILifecycleMainService, IRelaunchHandler, IRelaunchOptions } from '../../lifecycle/electron-main/lifecycleMainService.js';
  import { ILogService } from '../../log/common/log.js';
  import { IProductService } from '../../product/common/productService.js';
@@ -179,6 +179,9 @@ index 611a252e..88901d42 100644
  import { ITelemetryService } from '../../telemetry/common/telemetry.js';
 -import { AvailableForDownload, ENABLE_EARLY_STAGING_SETTING, IQuitAndInstallOptions, IUpdate, State, StateType, UpdateType } from '../common/update.js';
 +import { AvailableForDownload, IQuitAndInstallOptions, IUpdate, State, StateType, UpdateType } from '../common/update.js';
+ import { IMeteredConnectionService } from '../../meteredConnection/common/meteredConnection.js';
+ import { AbstractUpdateService, createUpdateURL, getUpdateRequestHeaders, IUpdateURLOptions, UpdateErrorClassification } from './abstractUpdateService.js';
+
 @@ -105,15 +105,3 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
 -	private isEarlyStagingEnabled(): boolean {
 -		const { policyValue, userValue, defaultValue } = this.configurationService.inspect<boolean>(ENABLE_EARLY_STAGING_SETTING);
