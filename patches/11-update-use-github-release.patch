@@ -177,8 +177,25 @@ index 611a252e..88901d42 100644
 +import { asJson, IRequestService, NO_FETCH_TELEMETRY } from '../../request/common/request.js';
  import { IApplicationStorageMainService } from '../../storage/electron-main/storageMainService.js';
  import { ITelemetryService } from '../../telemetry/common/telemetry.js';
- import { AvailableForDownload, ENABLE_EARLY_STAGING_SETTING, IQuitAndInstallOptions, IUpdate, State, StateType, UpdateType } from '../common/update.js';
-@@ -132,25 +132,8 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
+-import { AvailableForDownload, ENABLE_EARLY_STAGING_SETTING, IQuitAndInstallOptions, IUpdate, State, StateType, UpdateType } from '../common/update.js';
++import { AvailableForDownload, IQuitAndInstallOptions, IUpdate, State, StateType, UpdateType } from '../common/update.js';
+@@ -105,15 +105,3 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
+-	private isEarlyStagingEnabled(): boolean {
+-		const { policyValue, userValue, defaultValue } = this.configurationService.inspect<boolean>(ENABLE_EARLY_STAGING_SETTING);
+-		if (typeof policyValue === 'boolean') {
+-			return policyValue;
+-		}
+-		if (typeof userValue === 'boolean') {
+-			return userValue;
+-		}
+-
+-		return this.earlyStagingDefault ?? defaultValue ?? false;
+-	}
+-
+ 	private onCheckingForUpdate(): void {
+ 		this.logService.trace('update#onCheckingForUpdate - Electron autoUpdater is checking for updates');
+ 	}
+@@ -132,25 +120,8 @@ export class DarwinUpdateService extends AbstractUpdateService implements IRelau
  		this.setState(State.Idle(UpdateType.Archive, message));
  	}
  

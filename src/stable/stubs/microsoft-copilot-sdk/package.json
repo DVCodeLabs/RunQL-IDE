@@ -1,0 +1,6 @@
+{
+  "name": "@microsoft/copilot-sdk",
+  "version": "0.0.0-stub",
+  "main": "index.js",
+  "types": "index.d.ts"
+}

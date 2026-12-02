@@ -238,6 +238,19 @@ for i in {1..5}; do # try 5 times
 done
 
 if [[ -f .npmrc.bak ]]; then mv .npmrc.bak .npmrc; else rm -f .npmrc; fi
+
+# Install stub @microsoft/copilot-sdk package (the real package is not
+# available from public registries).  The 52 patch removes CopilotAgent
+# registration so the SDK is never loaded at runtime; this stub only
+# satisfies TypeScript compilation.
+if [[ -d "stubs/microsoft-copilot-sdk" ]]; then
+  mkdir -p "node_modules/@microsoft/copilot-sdk"
+  cp stubs/microsoft-copilot-sdk/* "node_modules/@microsoft/copilot-sdk/"
+fi
+if [[ -d "stubs/vscode-policy-watcher" ]] && [[ ! -f "node_modules/@vscode/policy-watcher/index.js" ]]; then
+  mkdir -p "node_modules/@vscode/policy-watcher"
+  cp stubs/vscode-policy-watcher/* "node_modules/@vscode/policy-watcher/"
+fi
 # }}}
 
 # package.json
