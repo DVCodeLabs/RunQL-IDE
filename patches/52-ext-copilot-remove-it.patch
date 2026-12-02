@@ -96,7 +96,7 @@ index cace753a..67e11704 100644
 @@ -206,10 +201,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
  				json.checksums = checksums;
  				json.version = version;
- 				json.serverDownloadUrlTemplate = 'https://github.com/DVCodeLabs/RunQL-IDE/releases/download/1.148.0.0/runql-reh-${os}-${arch}-1.148.0.0.tar.gz';
+ 				json.serverDownloadUrlTemplate = 'https://github.com/!!ASSETS_REPOSITORY!!/releases/download/!!RELEASE_VERSION!!/!!APP_NAME_LC!!-reh-${os}-${arch}-!!RELEASE_VERSION!!.tar.gz';
 -				json.copilotVersions = {
 -					runtime: copilotRuntimeVersion,
 -					sdk: getLockedPackageVersion('@microsoft/copilot-sdk'),
